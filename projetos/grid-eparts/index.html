@@ -11,17 +11,14 @@
 <link rel="stylesheet" href="/src/sim/ui/sim.css">
 <link rel="stylesheet" href="/src/projects/memory-flow/style.css">
 <style>
-  .flow { margin: 0; padding: 0 0 0 4px; list-style: none; counter-reset: s; display: grid; gap: 5px; border: 0; }
-  .flow li { counter-increment: s; font-size: 13px; line-height: 1.25; color: var(--muted); display: flex; gap: 8px; align-items: baseline; }
-  .flow li::before { content: counter(s); flex: 0 0 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; background: rgba(255,255,255,.1); }
-  .flow li.done { color: inherit; opacity: .7; }
-  .flow li.done::before { background: var(--run); color: #08131f; }
-  .flow li.now { color: inherit; font-weight: 600; }
-  .flow li.now::before { background: #3aa0ff; color: #08131f; }
   .kpi ul.log { border-top: 0; padding: 0; gap: 4px; }
   .kpi ul.log li { display: block; font-size: 12.5px; padding-left: 10px; border-left: 3px solid var(--run); }
   .kpi ul.log li.ng { border-color: var(--alarm); color: #f0a0a0; }
   table.cells tr.over td:nth-child(2) { color: #f08a8a; font-weight: 700; }
+  table.flow2 td:nth-child(n+2), table.flow2 th:nth-child(n+2) { text-align: center; width: 64px; }
+  table.flow2 th small { font-weight: 500; color: var(--muted); }
+  table.flow2 td.done { color: var(--run); }
+  table.flow2 td.now { color: #3aa0ff; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -35,19 +32,21 @@
     <div class="dock" role="toolbar" aria-label="Controles da cena">
       <div class="group" aria-label="Câmera">
         <button id="v-geral" aria-pressed="true">Geral</button>
-        <button id="v-abertura" aria-pressed="false">Abertura</button>
+        <button id="v-armazem" aria-pressed="false" title="Abertura do lado do armazém (abastecimento)">Lado armazém</button>
+        <button id="v-linha" aria-pressed="false" title="Abertura do lado da linha SMD (retirada)">Lado linha</button>
+        <button id="v-olho-armazem" aria-pressed="false" title="Visão do operador do lado do armazém, acompanhando o boneco; arraste o mouse para olhar em volta">Olhar operador · armazém</button>
+        <button id="v-olho-linha" aria-pressed="false" title="Visão do operador do lado da linha, acompanhando o boneco; arraste o mouse para olhar em volta">Olhar operador · linha</button>
         <button id="v-elevador" aria-pressed="false">Elevador</button>
         <button id="v-infra" aria-pressed="false">Infraestrutura</button>
-        <button id="v-cima" aria-pressed="false">De cima</button>
         <button id="v-tour" aria-pressed="false">Tour</button>
       </div>
       <div class="group" aria-label="Operação">
-        <button id="b-wrong" aria-pressed="false" title="Parte das ordens é feita na posição ao lado da indicada; as câmeras barram e o operador corrige antes da confirmação">Simular posição errada</button>
+        <button id="b-wrong" aria-pressed="false" title="Parte das ordens começa na caixa ao lado da bipada; as câmeras veem a mão fora da posição, barram e o operador corrige antes da confirmação">Simular caixa errada</button>
         <button id="b-play" aria-pressed="false">Pausar</button>
         <button id="b-speed" aria-pressed="false">1×</button>
       </div>
       <div class="group" aria-label="Exibição">
-        <button id="b-cut" aria-pressed="true" title="Laterais e frente superior transparentes para ver as bandejas e o elevador">Ver por dentro</button>
+        <button id="b-cut" aria-pressed="false" title="Laterais e frente superior transparentes para ver as bandejas e o elevador">Ver por dentro</button>
         <button id="b-labels" aria-pressed="true">Etiquetas</button>
         <button id="b-quality" aria-pressed="false">Qualidade alta</button>
         <button id="b-kpi" aria-pressed="true">Painel</button>
@@ -104,31 +103,35 @@
       <div class="grid">
         <div><b id="k-oph">—</b><span>Ordens por hora</span></div>
         <div><b id="k-access">—</b><span>Bandeja até a abertura (média)</span></div>
-        <div><b id="k-reels">0</b><span>Rolos movimentados</span></div>
+        <div><b id="k-reels">0</b><span>Carretéis movimentados</span></div>
         <div><b id="k-orders">0</b><span>Ordens concluídas</span></div>
       </div>
 
-      <h3>Fluxo da ordem · 3 checagens</h3>
-      <p class="note" id="flow-head">—</p>
-      <ol class="flow" id="flow"></ol>
+      <h3>Fluxo da ordem · dois lados</h3>
+      <table class="cells flow2">
+        <thead><tr><th scope="col">Etapa</th><th scope="col">Armazém<br><small id="flow-a">—</small></th><th scope="col">Linha<br><small id="flow-l">—</small></th></tr></thead>
+        <tbody id="flow-rows"></tbody>
+      </table>
+      <p class="note">Um só elevador atende as duas aberturas: enquanto um operador trabalha, ele devolve a bandeja do outro lado e traz a próxima.</p>
 
       <h3>Rastreabilidade</h3>
       <div class="grid small">
-        <div><b id="k-checks">0</b><span>Conferências pela visão</span></div>
-        <div><b id="k-ng">0</b><span>Posições erradas barradas</span></div>
+        <div><b id="k-scans">0</b><span>Carretéis bipados (entrada e saída)</span></div>
+        <div><b id="k-checks">0</b><span>Mãos conferidas pelas câmeras</span></div>
+        <div><b id="k-ng">0</b><span>Caixas erradas barradas</span></div>
       </div>
       <ul class="log" id="log" aria-label="Últimas movimentações"></ul>
 
       <h3>Capacidade × necessidade</h3>
       <table class="cells">
-        <thead><tr><th scope="col">Rolos</th><th scope="col">Cabem</th><th scope="col">Preciso</th><th scope="col">Cobre</th></tr></thead>
+        <thead><tr><th scope="col">Carretéis</th><th scope="col">Cabem</th><th scope="col">Preciso</th><th scope="col">Cobre</th></tr></thead>
         <tbody id="cap-rows"></tbody>
       </table>
       <p class="note" id="cap-note"></p>
 
       <h3>Peso por bandeja</h3>
       <table class="cells">
-        <thead><tr><th scope="col">Bandeja cheia</th><th scope="col">Peso</th><th scope="col">Limite</th></tr></thead>
+        <thead><tr><th scope="col">Bandeja cheia</th><th scope="col">Carga</th><th scope="col">Limite</th></tr></thead>
         <tbody id="w-rows"></tbody>
       </table>
       <p class="note" id="w-note"></p>
@@ -159,16 +162,16 @@
         <fieldset>
           <legend>Operação</legend>
           <div class="two">
-            <label>Por rolo (s)<input id="p-pick" type="number" min="2" max="60" step="1" inputmode="numeric"></label>
-            <label>Visão (s)<input id="p-vision" type="number" min="0.5" max="10" step="0.5" inputmode="decimal"></label>
+            <label>Pegar/pôr carretel (s)<input id="p-pick" type="number" min="2" max="60" step="1" inputmode="numeric"></label>
+            <label>Bipagem (s)<input id="p-scan" type="number" min="0.5" max="20" step="0.5" inputmode="decimal"></label>
           </div>
           <div class="two">
-            <label>Rolos P por ordem<input id="p-reels" type="number" min="1" max="10" step="1" inputmode="numeric"></label>
-            <label>Abastecimento (%)<input id="p-store" type="number" min="0" max="100" step="5" inputmode="numeric"></label>
+            <label>Visão por carretel (s)<input id="p-vision" type="number" min="0.5" max="10" step="0.5" inputmode="decimal"></label>
+            <label>Carretéis 7″ por ordem<input id="p-reels" type="number" min="1" max="10" step="1" inputmode="numeric"></label>
           </div>
-          <label for="p-target">Meta (ordens por hora)</label>
-          <input id="p-target" type="number" min="1" max="300" step="1" inputmode="numeric">
-          <p class="hint">Rolos grandes: um por ordem. 84% das ordens são de rolos pequenos, na proporção do estoque.</p>
+          <label for="p-target">Meta (ordens por hora, os dois lados)</label>
+          <input id="p-target" type="number" min="1" max="400" step="1" inputmode="numeric">
+          <p class="hint">Carretéis 13″/15″: um por ordem. 84% das ordens são de 7″, na proporção do estoque. Lado do armazém só abastece; lado da linha só retira.</p>
         </fieldset>
         <div class="actions">
           <button type="submit" id="p-apply">Aplicar e zerar os indicadores</button>
@@ -178,7 +181,7 @@
     </section>
 
     <footer>Arraste para girar · role para zoom · botão direito move<br><br>
-      Grid E-parts · Denso (DNAZ): armazém vertical LOGIMAT para os rolos de componentes SMD, com bandejas em colmeias (Proposta 1), conferência de cada retirada e abastecimento por visão computacional e integração WMS → Gateway → WAMAS → E-PART 2 (FIFO, aging, curva ABC). Medidas das bandejas e capacidades dos estudos do projeto; dimensões externas e tempos provisórios. <a href="/">Portal</a></footer>
+      Grid E-parts · Denso (DNAZ): armazém vertical LOGIMAT para os carretéis SMD, com duas aberturas (abastecimento pelo lado do armazém, retirada pelo lado da linha), caixas KB-02 e KB-04 nas bandejas, bipagem de cada carretel na entrada e na saída, 4 câmeras fixas (2 por abertura) conferindo a mão do operador contra a posição bipada e integração WMS → Gateway → WAMAS → E-PART 2 (FIFO, aging, curva ABC). Medidas da máquina, da abertura e da câmera dos estudos do projeto; caixas por bandeja e tempos provisórios. <a href="/">Portal</a></footer>
   </aside>
 </div>
 <script type="module" src="/src/projects/grid-eparts/main.ts"></script>

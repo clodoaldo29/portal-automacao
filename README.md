@@ -68,9 +68,11 @@ src/
     sim.ts · main.ts                pallets, robôs, torque/ângulo, inspeção, Torque Flow, painel; ?fluxo=integrado
                                     põe a célula logo antes da inspeção do Transfer Flow, na mesma esteira e base
   projects/grid-eparts/             Grid E-parts · Denso (DNAZ): armazém vertical LOGIMAT para os rolos SMD do estoque de eletrônicos
-    model.ts                        bandejas, colmeias (Proposta 1), capacidade × necessidade, peso por bandeja, tempo do elevador (puro)
-    cell.ts · main.ts               LOGIMAT (2 colunas + elevador, corte para ver dentro), abertura com Logibar e 4 câmeras, operador,
-                                    terminal WAMAS, painel E-PART 2, nobreak e climatização; ciclo WMS → Gateway → WAMAS → visão → SDACK
+    model.ts                        bandejas 80/20 (caixas KB-02 e KB-04), capacidade × necessidade, peso por bandeja, posições das
+                                    bandejas nas colunas, tempo do elevador (puro)
+    cell.ts · main.ts               LOGIMAT com duas aberturas (armazém abastece, linha retira), 2 câmeras fixas por abertura que
+                                    conferem a mão do operador, bipagem na entrada e na saída, visão em primeira pessoa do operador,
+                                    painel E-PART 2, nobreak e climatização; ciclo WMS → Gateway → WAMAS → operador → visão → SDACK
   portal/                           portal
 public/
   projetos.json                     lista de projetos do portal

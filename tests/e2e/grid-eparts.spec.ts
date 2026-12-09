@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // Grid E-parts reference: 30 simulated minutes, default (provisional) parameters, no wrong picks.
 // When the cycle or its defaults change on purpose, re-measure and update in the same commit.
-const REFERENCE = { minutes: 30, orders: 38, reels: 71, checks: 38, ng: 0 };
+const REFERENCE = { minutes: 30, orders: 48, reels: 93, scans: 93, checks: 93, ng: 0 };
 
 type Cell = { step: (dt: number) => void };
 const run = (page: import('@playwright/test').Page, seconds: number) =>
@@ -19,19 +19,22 @@ test.describe('Grid E-parts · armazém vertical', () => {
     await run(page, 600);
     await expect(page.locator('#k-oph')).not.toHaveText('—');
     await expect(page.locator('#k-access')).not.toHaveText('—');
-    await expect(page.locator('#flow li')).toHaveCount(7);
-    await expect(page.locator('#cap-rows tr')).toHaveCount(3);
+    await expect(page.locator('#flow-rows tr')).toHaveCount(8);
+    await expect(page.locator('#cap-rows tr')).toHaveCount(2);
     await expect(page.locator('#w-rows tr.over')).toHaveCount(1);
+    await expect(page.locator('#k-scans')).not.toHaveText('0');
+    await expect(page.locator('#b-cut')).toHaveAttribute('aria-pressed', 'false');
     await expect(page.locator('#log li').first()).toBeVisible();
     if (process.env.MF_SHOTS) await page.screenshot({ path: `${process.env.MF_SHOTS}/grid-eparts.png` });
     expect(errors).toEqual([]);
   });
 
-  test('a wrong position is caught by the cameras before the confirmation', async ({ page }) => {
+  test('a hand in the wrong box is caught by the cameras before the confirmation', async ({ page }) => {
     await page.goto('/projetos/grid-eparts/');
     await page.click('#b-quality');
     await page.click('#b-wrong');
-    await run(page, 1800);
+    // step until the first wrong box is caught (the log keeps only the last lines)
+    await page.evaluate(() => { const g = (window as unknown as { __grid: { cell: Cell & { stats: { ng: number } }; panel: () => void } }).__grid; for (let i = 0; i < 30 * 3600 && !g.cell.stats.ng; i++) g.cell.step(1 / 30); g.panel(); });
     await expect(page.locator('#k-ng')).not.toHaveText('0');
     await expect(page.locator('#log li.ng').first()).toBeAttached();
   });
@@ -39,7 +42,7 @@ test.describe('Grid E-parts · armazém vertical', () => {
   test('throughput matches the reference', async ({ page }) => {
     await page.goto(`/projetos/grid-eparts/?bench=${REFERENCE.minutes}`);
     const r = await page.waitForFunction(() => window.__gridBench, null, { timeout: 120_000 }).then(h => h.jsonValue());
-    console.log(`grid-eparts: ${r!.orders} ordens, ${r!.reels} rolos, acesso médio ${r!.access} s (${r!.ms} ms)`);
-    expect({ minutes: r!.minutes, orders: r!.orders, reels: r!.reels, checks: r!.checks, ng: r!.ng }).toEqual(REFERENCE);
+    console.log(`grid-eparts: ${r!.orders} ordens, ${r!.reels} rolos, ${r!.scans} bipagens, acesso médio ${r!.access} s (${r!.ms} ms)`);
+    expect({ minutes: r!.minutes, orders: r!.orders, reels: r!.reels, scans: r!.scans, checks: r!.checks, ng: r!.ng }).toEqual(REFERENCE);
   });
 });
