@@ -79,7 +79,8 @@ test.describe('Memory Flow 3D', () => {
 });
 
 test('portal lists Memory Flow 3D with its cover and link', async ({ page }) => {
-  await page.goto('/');
+  // the portal opens on the client cards; the projects are inside each client
+  await page.goto('/?cliente=adata');
   const card = page.locator('article.card', { has: page.locator('h2', { hasText: 'Memory Flow 3D' }) });
   await expect(card.locator('.client')).toHaveText('Adata Technology');
   await expect(card.locator('.metric span').first()).toHaveText('Capacidade');
