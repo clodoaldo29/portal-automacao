@@ -79,10 +79,10 @@ test('a client card opens its projects in the order of projetos.json, and "back"
 
 test('a client with no project yet opens an empty client area', async ({ page }) => {
   await page.goto('/');
-  await page.locator('a.client-card', { hasText: 'Denso' }).click();
-  await expect(page).toHaveURL(/\?cliente=denso$/);
-  await expect(page.locator('.state h2')).toHaveText('Nenhum projeto de Denso publicado ainda');
-  if (process.env.MF_SHOTS) await page.screenshot({ path: `${process.env.MF_SHOTS}/portal-denso.png` });
+  await page.locator('a.client-card', { hasText: 'Harman' }).click();
+  await expect(page).toHaveURL(/\?cliente=harman$/);
+  await expect(page.locator('.state h2')).toHaveText('Nenhum projeto de Harman publicado ainda');
+  if (process.env.MF_SHOTS) await page.screenshot({ path: `${process.env.MF_SHOTS}/portal-harman.png` });
 });
 
 test('the search on the client cards looks in every client\'s projects', async ({ page }) => {

@@ -26,6 +26,7 @@ const pages = {
   'smart-solder-b': 'projetos/smart-solder-b/index.html',
   'intellifix-ai': 'projetos/intellifix-ai/index.html',
   'smart-pack': 'projetos/smart-pack/index.html',
+  'grid-eparts': 'projetos/grid-eparts/index.html',
 };
 
 export default defineConfig({

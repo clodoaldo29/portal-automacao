@@ -21,14 +21,14 @@
     "initials": "DE",
     "color": "#e10029",
     "logo": "clientes/denso.svg",
-    "description": "Novo cliente: projetos em levantamento."
+    "description": "Estoque de eletrônicos: armazém vertical inteligente com visão e rastreabilidade."
   },
   {
-    "id": "inventus",
-    "name": "Inventus Power",
-    "initials": "IP",
-    "color": "#f99b1c",
-    "logo": "clientes/inventus.svg",
+    "id": "harman",
+    "name": "Harman",
+    "initials": "HA",
+    "color": "#006397",
+    "logo": "clientes/harman.svg",
     "description": "Novo cliente: projetos em levantamento."
   }
 ]

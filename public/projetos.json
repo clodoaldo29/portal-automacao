@@ -153,5 +153,17 @@
     "cover": "capas/smart-pack.png",
     "url": "projetos/smart-pack/",
     "updatedAt": "2026-11-26"
+  },
+  {
+    "id": "grid-eparts",
+    "client": "Denso",
+    "name": "Grid E-parts",
+    "status": "implantacao",
+    "description": "Armazém vertical inteligente para os rolos de componentes SMD do estoque de eletrônicos (E-parts) da DNAZ, em Manaus. Um LOGIMAT de 7,95 m com 52 bandejas de 4025 × 1323 mm em colmeias (Proposta 1): 30 bandejas de rolos pequenos, com 1.512 rolos cada, e 22 de rolos grandes. Cada ordem passa por três checagens: o WMS publica, o gateway da Conecthus traduz para o WAMAS, o elevador traz a bandeja à abertura, a Logibar e o terminal indicam a posição, o operador retira ou armazena, quatro câmeras conferem a posição e o E-PART 2 registra a movimentação (FIFO, aging, curva ABC). Mostra também a capacidade contra a necessidade, o peso por bandeja (ponto em aberto do estudo) e a infraestrutura: nobreak de 30 kVA, painel e climatização. Dimensões externas e tempos provisórios.",
+    "metrics": { "uph": "≈ 47 mil rolos", "robots": "1× LOGIMAT · 52 bandejas", "models": "Rolos SMD P e G", "stations": "WMS · WAMAS · visão" },
+    "metricLabels": { "uph": "Capacidade", "robots": "Equipamento", "models": "Materiais", "stations": "3 checagens" },
+    "cover": "capas/grid-eparts.png",
+    "url": "projetos/grid-eparts/",
+    "updatedAt": "2026-12-09"
   }
 ]

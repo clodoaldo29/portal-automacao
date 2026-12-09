@@ -1,0 +1,45 @@
+import { expect, test } from '@playwright/test';
+
+// Grid E-parts reference: 30 simulated minutes, default (provisional) parameters, no wrong picks.
+// When the cycle or its defaults change on purpose, re-measure and update in the same commit.
+const REFERENCE = { minutes: 30, orders: 38, reels: 71, checks: 38, ng: 0 };
+
+type Cell = { step: (dt: number) => void };
+const run = (page: import('@playwright/test').Page, seconds: number) =>
+  page.evaluate(s => { const g = (window as unknown as { __grid: { cell: Cell; panel: () => void } }).__grid; for (let i = 0; i < 30 * s; i++) g.cell.step(1 / 30); g.panel(); }, seconds);
+
+test.describe('Grid E-parts · armazém vertical', () => {
+  test('opens without errors, brings trays and moves reels', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto('/projetos/grid-eparts/');
+    await expect(page.locator('#stage canvas')).toBeVisible();
+    await page.click('#b-quality');
+    await run(page, 600);
+    await expect(page.locator('#k-oph')).not.toHaveText('—');
+    await expect(page.locator('#k-access')).not.toHaveText('—');
+    await expect(page.locator('#flow li')).toHaveCount(7);
+    await expect(page.locator('#cap-rows tr')).toHaveCount(3);
+    await expect(page.locator('#w-rows tr.over')).toHaveCount(1);
+    await expect(page.locator('#log li').first()).toBeVisible();
+    if (process.env.MF_SHOTS) await page.screenshot({ path: `${process.env.MF_SHOTS}/grid-eparts.png` });
+    expect(errors).toEqual([]);
+  });
+
+  test('a wrong position is caught by the cameras before the confirmation', async ({ page }) => {
+    await page.goto('/projetos/grid-eparts/');
+    await page.click('#b-quality');
+    await page.click('#b-wrong');
+    await run(page, 1800);
+    await expect(page.locator('#k-ng')).not.toHaveText('0');
+    await expect(page.locator('#log li.ng').first()).toBeAttached();
+  });
+
+  test('throughput matches the reference', async ({ page }) => {
+    await page.goto(`/projetos/grid-eparts/?bench=${REFERENCE.minutes}`);
+    const r = await page.waitForFunction(() => window.__gridBench, null, { timeout: 120_000 }).then(h => h.jsonValue());
+    console.log(`grid-eparts: ${r!.orders} ordens, ${r!.reels} rolos, acesso médio ${r!.access} s (${r!.ms} ms)`);
+    expect({ minutes: r!.minutes, orders: r!.orders, reels: r!.reels, checks: r!.checks, ng: r!.ng }).toEqual(REFERENCE);
+  });
+});

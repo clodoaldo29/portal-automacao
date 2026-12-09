@@ -67,6 +67,10 @@ src/
     cell.ts · tool.ts               célula 3D (esteira de roletes, cabine, robôs, alimentadores, IHM) e parafusadeira
     sim.ts · main.ts                pallets, robôs, torque/ângulo, inspeção, Torque Flow, painel; ?fluxo=integrado
                                     põe a célula logo antes da inspeção do Transfer Flow, na mesma esteira e base
+  projects/grid-eparts/             Grid E-parts · Denso (DNAZ): armazém vertical LOGIMAT para os rolos SMD do estoque de eletrônicos
+    model.ts                        bandejas, colmeias (Proposta 1), capacidade × necessidade, peso por bandeja, tempo do elevador (puro)
+    cell.ts · main.ts               LOGIMAT (2 colunas + elevador, corte para ver dentro), abertura com Logibar e 4 câmeras, operador,
+                                    terminal WAMAS, painel E-PART 2, nobreak e climatização; ciclo WMS → Gateway → WAMAS → visão → SDACK
   portal/                           portal
 public/
   projetos.json                     lista de projetos do portal
