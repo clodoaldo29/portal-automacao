@@ -185,19 +185,15 @@ speedBtn.onclick = () => {
 let heat = false;
 const heatBtn = $('b-heat');
 heatBtn.onclick = () => { heat = !heat; heatBtn.setAttribute('aria-pressed', String(heat)); heatBtn.textContent = heat ? 'Estado' : 'Utilização'; };
+labelsProxy.setVisible(false); // labels start hidden; the user switches them on
 const labelBtn = $('b-labels');
+labelBtn.setAttribute('aria-pressed', 'false');
 labelBtn.onclick = () => { labelsProxy.setVisible(!labelsProxy.visible); labelBtn.setAttribute('aria-pressed', String(labelsProxy.visible)); };
 const kpiBtn = $('b-kpi'), kpiEl = $('kpi');
 const setKpi = (o: boolean) => { kpiEl.classList.toggle('open', o); kpiBtn.setAttribute('aria-pressed', String(o)); };
 kpiBtn.onclick = () => setKpi(!kpiEl.classList.contains('open'));
 if (window.matchMedia?.('(max-width: 900px)').matches) setKpi(false);
-const qBtn = $('b-quality');
-const applyQuality = () => {
-  stage.applyQuality();
-  qBtn.textContent = stage.state.high ? 'Qualidade alta' : 'Qualidade leve';
-  qBtn.setAttribute('aria-pressed', String(stage.state.high));
-};
-qBtn.onclick = () => { stage.state.high = !stage.state.high; applyQuality(); };
+const applyQuality = () => stage.applyQuality(); // set by the device (see stage.ts)
 createShotModal(stage, labelsProxy as unknown as Labels, () => {}, (W, H) => `memory-flow-${scenario}-${W}x${H}.png`);
 
 // ---------- picking: click a machine for its card ----------

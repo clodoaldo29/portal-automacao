@@ -15,7 +15,7 @@ test.describe('Smart Pack', () => {
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto('/projetos/smart-pack/');
     await expect(page.locator('#stage canvas')).toBeVisible();
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await page.evaluate(() => { const sp = (window as unknown as { __sp: { step: (dt: number) => void; panel: () => void } }).__sp; for (let i = 0; i < 30 * 150; i++) sp.step(1 / 30); sp.panel(); });
     await expect(page.locator('#k-rate')).not.toHaveText('—');
     await expect(page.locator('#st-rows tr')).toHaveCount(4);

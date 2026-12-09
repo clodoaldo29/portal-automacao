@@ -16,7 +16,7 @@ test.describe('Adata 02 · substratos', () => {
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto('/projetos/adata-substratos/');
     await expect(page.locator('#stage canvas')).toBeVisible();
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await run(page, 150);
     await expect(page.locator('#k-sph')).not.toHaveText('—');
     await expect(page.locator('#strip-note')).toContainText('Tira');
@@ -26,7 +26,7 @@ test.describe('Adata 02 · substratos', () => {
 
   test('an oxidised lot sends strips to the NG magazine', async ({ page }) => {
     await page.goto('/projetos/adata-substratos/');
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await page.click('#b-ox');
     await run(page, 150);
     const s = await page.evaluate(() => (window as unknown as { __a02: { cell: Cell } }).__a02.cell.stats);

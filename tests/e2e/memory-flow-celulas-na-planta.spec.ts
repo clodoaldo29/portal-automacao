@@ -20,7 +20,7 @@ for (const p of PAGES) {
     await expect(page.locator('.plaque h1')).toHaveText('MEMORY FLOW');
     await expect(page.locator('#v-planta')).toHaveAttribute('aria-pressed', 'false');
     await expect(page.locator('.dock a.dock-link[href="../"]')).toBeVisible();
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     // the plant was built around the cell, in its area
     await expect(page.locator('body')).toHaveAttribute('data-plant-built', p.area);
     await page.evaluate(([g, s]) => { const x = (window as any)[g][s]; for (let i = 0; i < 30 * 400; i++) x.step(1 / 30); (window as any)[g].panel(); }, [p.global, p.sim]);

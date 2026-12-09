@@ -142,8 +142,11 @@ const views: Record<string, { pos: V3; target: V3 }> = {
 };
 /** The orbit target sits just in front of the eye, so dragging the mouse turns the head instead of circling the machine.
  *  Left alone, the eye looks where the operator is working (cart, QR code, box); after a drag it is free for a while. */
-const LOOK = 0.12, FREE_S = 4;
-const eyeLook = (side: Side) => { const e = cell.eye(side); return { pos: e.pos, target: e.target.clone().sub(e.pos).setLength(LOOK).add(e.pos) }; };
+const LOOK = 0.12, FREE_S = 4, HOLD_S = 1.5;
+/** Steepest look down (sine of the angle below the horizon, about 50°). */
+const MAX_DOWN = Math.sin((50 * Math.PI) / 180);
+/** Entering the view: the eye starts facing the machine (the tray at the opening), then follows the work. */
+const eyeLook = (side: Side) => { const pos = cell.eye(side).pos; return { pos, target: cell.ahead(side).sub(pos).setLength(LOOK).add(pos) }; };
 const setEyeView = (name: string) => { const e = eyeLook(EYES[name]); views[name].pos = [e.pos.x, e.pos.y, e.pos.z]; views[name].target = [e.target.x, e.target.y, e.target.z]; };
 const orbit = { min: stage.controls.minDistance, maxPolar: stage.controls.maxPolarAngle, speed: stage.controls.rotateSpeed, fov: stage.camera.fov };
 /** First-person mode: no zoom or pan, the head can look up as well; back to the normal orbit on the other views. */
@@ -175,7 +178,12 @@ page.start({
       // the eye rides on the operator's head; it turns to the work unless the mouse has it
       const e = cell.eye(follow);
       gazeDir.copy(stage.controls.target).sub(stage.camera.position).normalize();
-      if (!dragging && now > freeUntil) gazeDir.lerp(wantDir.copy(e.target).sub(e.pos).normalize(), 1 - Math.exp(-dt * 5)).normalize();
+      if (!dragging && now > freeUntil) {
+        wantDir.copy(e.target).sub(e.pos).normalize();
+        // never steeper than MAX_DOWN below the horizon: the eye looks at the work, not at the floor
+        if (wantDir.y < -MAX_DOWN) { const h = Math.hypot(wantDir.x, wantDir.z) || 1, k = Math.sqrt(1 - MAX_DOWN * MAX_DOWN) / h; wantDir.set(wantDir.x * k, -MAX_DOWN, wantDir.z * k); }
+        gazeDir.lerp(wantDir, 1 - Math.exp(-dt * 4)).normalize();
+      }
       stage.camera.position.copy(e.pos);
       stage.controls.target.copy(e.pos).addScaledVector(gazeDir, LOOK);
     }
@@ -184,7 +192,7 @@ page.start({
     if (name in EYES) setEyeView(name);
     follow = name in EYES ? EYES[name] : null;
     settle = performance.now() + 950; // let the camera fly to the eye first
-    freeUntil = 0;
+    freeUntil = settle + HOLD_S * 1000; // then a moment facing the machine before following the work
     setLookAround(follow !== null);
     page.labels.setVisible(!(name in EYES) && ($('b-labels').getAttribute('aria-pressed') !== 'false'));
   },

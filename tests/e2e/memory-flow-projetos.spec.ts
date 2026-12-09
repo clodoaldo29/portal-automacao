@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 test.describe('Memory Flow 3D · projetos na planta', () => {
   test('shows a pin per project and the button hides them', async ({ page }) => {
     await page.goto('/projetos/memory-flow-3d/');
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await expect(page.locator('#legend')).toContainText('Projetos');
     expect(await page.evaluate(() => (window as any).__mfProjects.sprites().length)).toBe(7);
     await page.click('#b-proj');
@@ -15,7 +15,7 @@ test.describe('Memory Flow 3D · projetos na planta', () => {
 
   test('clicking the pin of a project opens its page', async ({ page }) => {
     await page.goto('/projetos/memory-flow-3d/');
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     // look at the packing area (L05, project 05) and click its pin: it opens the packing cell inside this plant
     const pt = await page.evaluate(() => {
       const s = (window as any).__mf.stage, sprite = (window as any).__mfProjects.sprites()[4];
@@ -32,7 +32,7 @@ test.describe('Memory Flow 3D · projetos na planta', () => {
 
 test('the "Projetos Adata" menu has a shortcut to every project', async ({ page }) => {
   await page.goto('/projetos/memory-flow-3d/');
-  await page.click('#b-quality');
+  await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
   await page.click('#m-proj summary');
   const links = page.locator('#proj-links a');
   await expect(links).toHaveCount(7);

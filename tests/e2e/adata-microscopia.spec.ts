@@ -16,7 +16,7 @@ test.describe('Adata 01 · microscopia digital', () => {
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto('/projetos/adata-microscopia/');
     await expect(page.locator('#stage canvas')).toBeVisible();
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await run(page, 900);
     await expect(page.locator('#cmp thead th')).toHaveText(['', 'Hoje', 'Digital']);
     await expect(page.locator('#cmp tbody tr').first().locator('td').nth(2)).not.toHaveText('—');

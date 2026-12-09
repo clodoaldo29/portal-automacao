@@ -71,19 +71,15 @@ playBtn.onclick = () => setPlay(!playing);
 const speedBtn = $('b-speed');
 // the same speeds as every other cell page: 1×, 2×, 4×, 8×, 16×, 32×
 speedBtn.onclick = () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; speedBtn.textContent = speed + '×'; speedBtn.setAttribute('aria-pressed', String(speed > 1)); };
+labels.setVisible(false); // labels start hidden; the user switches them on
 const labelBtn = $('b-labels');
+labelBtn.setAttribute('aria-pressed', 'false');
 labelBtn.onclick = () => { labels.setVisible(!labels.visible); labelBtn.setAttribute('aria-pressed', String(labels.visible)); };
 const kpiBtn = $('b-kpi'), kpiEl = $('kpi');
 const setKpi = (o: boolean) => { kpiEl.classList.toggle('open', o); kpiBtn.setAttribute('aria-pressed', String(o)); };
 kpiBtn.onclick = () => setKpi(!kpiEl.classList.contains('open'));
 if (window.matchMedia?.('(max-width: 900px)').matches) setKpi(false); // phones: give the 3D the room
-const qBtn = $('b-quality');
-const applyQuality = () => {
-  stage.applyQuality();
-  qBtn.textContent = stage.state.high ? 'Qualidade alta' : 'Qualidade leve';
-  qBtn.setAttribute('aria-pressed', String(stage.state.high));
-};
-qBtn.onclick = () => { stage.state.high = !stage.state.high; applyQuality(); };
+const applyQuality = () => stage.applyQuality(); // set by the device (see stage.ts)
 
 const hideCeilingFromAbove = (camera: THREE.PerspectiveCamera) => { ceiling.visible = camera.position.y < 12.4; };
 createShotModal(stage, labels, hideCeilingFromAbove, (W, H) => `transfer-flow-${w.params.inch}pol-${W}x${H}.png`);

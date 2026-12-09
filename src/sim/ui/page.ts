@@ -2,7 +2,7 @@
 // labels, quality, panel, PNG), panel tabs, the frame loop and the URL benchmark.
 //
 // Markup it expects (ids): #stage, #kpi, buttons v-<view> for each view and v-tour, b-play, b-speed, b-labels,
-// b-quality, b-kpi, b-shot with the PNG modal, and tabs as [role=tab] buttons with aria-controls.
+// b-kpi, b-shot with the PNG modal, and tabs as [role=tab] buttons with aria-controls.
 // Missing optional buttons are simply skipped.
 import * as THREE from 'three';
 import { createLabels, type LabelDef, type Labels } from '../labels';
@@ -93,18 +93,16 @@ export function createPage(setup: PageSetup) {
       speedBtn.textContent = speedLabel(speeds[0]);
       speedBtn.onclick = () => { speedI = (speedI + 1) % speeds.length; speedBtn.textContent = speedLabel(speeds[speedI]); speedBtn.setAttribute('aria-pressed', String(speedI > 0)); };
     }
+    // labels start hidden on every page; the user switches them on
+    labels.setVisible(false);
     const labelBtn = $opt('b-labels');
+    labelBtn?.setAttribute('aria-pressed', 'false');
     if (labelBtn) labelBtn.onclick = () => { labels.setVisible(!labels.visible); labelBtn.setAttribute('aria-pressed', String(labels.visible)); };
     const kpiBtn = $opt('b-kpi'), kpiEl = $opt('kpi');
     const setKpi = (o: boolean) => { kpiEl?.classList.toggle('open', o); kpiBtn?.setAttribute('aria-pressed', String(o)); };
     if (kpiBtn) kpiBtn.onclick = () => setKpi(!kpiEl?.classList.contains('open'));
     if (window.matchMedia?.('(max-width: 900px)').matches) setKpi(false);
-    const qBtn = $opt('b-quality');
-    const applyQuality = () => {
-      stage.applyQuality();
-      if (qBtn) { qBtn.textContent = stage.state.high ? 'Qualidade alta' : 'Qualidade leve'; qBtn.setAttribute('aria-pressed', String(stage.state.high)); }
-    };
-    if (qBtn) qBtn.onclick = () => { stage.state.high = !stage.state.high; applyQuality(); };
+    const applyQuality = () => stage.applyQuality(); // set by the device (see stage.ts)
     if ($opt('b-shot')) createShotModal(stage, labels, () => {}, run.shotName);
 
     let fitted = false;

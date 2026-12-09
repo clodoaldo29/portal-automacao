@@ -17,7 +17,7 @@ test.describe('Adata 05 · embalagem final', () => {
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto('/projetos/adata-embalagem/');
     await expect(page.locator('#stage canvas')).toBeVisible();
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await run(page, 180);
     await expect(page.locator('#k-bph')).not.toHaveText('—');
     await expect(page.locator('#cap-rows tr').nth(2)).toContainText('%');
@@ -27,7 +27,7 @@ test.describe('Adata 05 · embalagem final', () => {
 
   test('wrong labels are caught by the verification and never reach a carton', async ({ page }) => {
     await page.goto('/projetos/adata-embalagem/');
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await page.click('#b-wrong');
     await run(page, 900); // ~8% wrong labels: about 6 expected in this time
     await expect(page.locator('#k-ng')).not.toHaveText('0');

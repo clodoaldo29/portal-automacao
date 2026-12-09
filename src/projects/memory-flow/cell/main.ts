@@ -122,15 +122,15 @@ const speedBtn = $('b-speed');
 speedBtn.onclick = () => { speed = speed >= 8 ? 1 : speed * 2; speedBtn.textContent = `${speed}×`; speedBtn.setAttribute('aria-pressed', String(speed > 1)); };
 const wornBtn = $('b-worn');
 wornBtn.onclick = () => { cell.params.worn = !cell.params.worn; wornBtn.setAttribute('aria-pressed', String(cell.params.worn)); };
+labels.setVisible(false); // labels start hidden; the user switches them on
 const labelBtn = $('b-labels');
+labelBtn.setAttribute('aria-pressed', 'false');
 labelBtn.onclick = () => { labels.setVisible(!labels.visible); labelBtn.setAttribute('aria-pressed', String(labels.visible)); };
 const kpiBtn = $('b-kpi'), kpiEl = $('kpi');
 const setKpi = (o: boolean) => { kpiEl.classList.toggle('open', o); kpiBtn.setAttribute('aria-pressed', String(o)); };
 kpiBtn.onclick = () => setKpi(!kpiEl.classList.contains('open'));
 if (window.matchMedia?.('(max-width: 900px)').matches) setKpi(false);
-const qBtn = $('b-quality');
-const applyQuality = () => { stage.applyQuality(); qBtn.textContent = stage.state.high ? 'Qualidade alta' : 'Qualidade leve'; qBtn.setAttribute('aria-pressed', String(stage.state.high)); };
-qBtn.onclick = () => { stage.state.high = !stage.state.high; applyQuality(); };
+const applyQuality = () => stage.applyQuality(); // set by the device (see stage.ts)
 createShotModal(stage, labels, () => {}, (Wd, H) => `memory-flow-inspecao-${Wd}x${H}.png`);
 
 // ---------- panel ----------

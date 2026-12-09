@@ -16,7 +16,7 @@ test.describe('Adata 03 · ICs retrabalhados', () => {
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto('/projetos/adata-retrabalho/');
     await expect(page.locator('#stage canvas')).toBeVisible();
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await run(page, 200);
     await expect(page.locator('#k-iph')).not.toHaveText('—');
     await expect(page.locator('#ic-data li').first()).toHaveText(/Aprovado|Reprovado|Medindo/);
@@ -26,7 +26,7 @@ test.describe('Adata 03 · ICs retrabalhados', () => {
 
   test('a poor rework batch raises the rejects', async ({ page }) => {
     await page.goto('/projetos/adata-retrabalho/');
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await page.click('#b-bad');
     await run(page, 200);
     // read the simulation itself (the panel refreshes 4 times a second)

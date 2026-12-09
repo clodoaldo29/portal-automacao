@@ -12,7 +12,7 @@ test.describe('Memory Flow 3D · inspection cell', () => {
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto('/projetos/memory-flow-3d/inspecao/');
     await expect(page.locator('#stage canvas')).toBeVisible();
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     // five simulated minutes at once, then the panel must show output and a wafer map
     await page.evaluate(() => { const c = (window as unknown as { __cell: { cell: { step: (dt: number) => void } } }).__cell.cell; for (let i = 0; i < 30 * 300; i++) c.step(1 / 30); });
     await expect(page.locator('#k-wafers')).not.toHaveText('0');

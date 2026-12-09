@@ -15,7 +15,7 @@ test.describe('Grid E-parts · armazém vertical', () => {
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto('/projetos/grid-eparts/');
     await expect(page.locator('#stage canvas')).toBeVisible();
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await run(page, 600);
     await expect(page.locator('#k-oph')).not.toHaveText('—');
     await expect(page.locator('#k-access')).not.toHaveText('—');
@@ -31,7 +31,7 @@ test.describe('Grid E-parts · armazém vertical', () => {
 
   test('a hand in the wrong box is caught by the cameras before the confirmation', async ({ page }) => {
     await page.goto('/projetos/grid-eparts/');
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await page.click('#b-wrong');
     // step until the first wrong box is caught (the log keeps only the last lines)
     await page.evaluate(() => { const g = (window as unknown as { __grid: { cell: Cell & { stats: { ng: number } }; panel: () => void } }).__grid; for (let i = 0; i < 30 * 3600 && !g.cell.stats.ng; i++) g.cell.step(1 / 30); g.panel(); });

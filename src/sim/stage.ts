@@ -120,7 +120,11 @@ export function createStage(container: HTMLElement, opts: StageOptions) {
     hiddenInReflection.restore();
   };
 
-  const state = { high: !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) };
+  // Quality is chosen by the device, with no button: high on computers (mouse or touchpad, even with a touch screen),
+  // light on phones and tablets (touch only). ?qualidade=alta|leve forces one; window.__quality(high) switches at run time.
+  const mq = (q: string) => !!window.matchMedia?.(q).matches;
+  const forced = new URLSearchParams(location.search).get('qualidade');
+  const state = { high: forced ? forced !== 'leve' : !(mq('(pointer: coarse)') && !mq('(any-pointer: fine)')) };
 
   function resize() {
     const w = container.clientWidth, h = container.clientHeight;
@@ -155,6 +159,8 @@ export function createStage(container: HTMLElement, opts: StageOptions) {
       }
     });
   }
+
+  (window as unknown as { __quality: (high: boolean) => void }).__quality = high => { state.high = high; applyQuality(); };
 
   return { renderer, scene, camera, controls, sun, floor, floorMat, mirror, state, resize, applyQuality, finalizeShadows, hiddenInReflection };
 }

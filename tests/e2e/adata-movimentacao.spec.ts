@@ -14,7 +14,7 @@ test.describe('Adata 06 · movimentação com AMR', () => {
     await expect(page.locator('#k-moves')).not.toHaveText('—');
     await expect(page.locator('#fleet-rows tr')).toHaveCount(3);
     await expect(page.locator('#cmp thead th')).toHaveText(['', 'Manual', 'AMR']);
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     const shots = process.env.MF_SHOTS;
     if (shots) {
       await page.waitForTimeout(1500);
@@ -28,7 +28,7 @@ test.describe('Adata 06 · movimentação com AMR', () => {
 
   test('sizes the fleet and recommends a number of AMRs', async ({ page }) => {
     await page.goto('/projetos/adata-movimentacao/');
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await page.click('#tab-dim');
     await page.click('#d-run');
     await expect(page.locator('#d-out table.cmp')).toHaveCount(2, { timeout: 60_000 });
@@ -39,7 +39,7 @@ test.describe('Adata 06 · movimentação com AMR', () => {
 
   test('changing the fleet changes the result and switching to manual shows operators', async ({ page }) => {
     await page.goto('/projetos/adata-movimentacao/');
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     await page.click('#tab-par');
     await page.fill('#p-amrs', '1');
     await page.click('#p-apply');

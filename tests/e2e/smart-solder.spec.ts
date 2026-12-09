@@ -20,7 +20,7 @@ for (const a of ['a', 'b'] as const) {
       page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
       await page.goto(`/projetos/smart-solder-${a}/`);
       await expect(page.locator('#stage canvas')).toBeVisible();
-      await page.click('#b-quality');
+      await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
       await run(page, 400);
       await expect(page.locator('#k-uph')).not.toHaveText('—');
       await expect(page.locator('#rob-rows tr')).toHaveCount(a === 'a' ? 4 : 3);
@@ -46,7 +46,7 @@ for (const a of ['a', 'b'] as const) {
 
 test('Smart Solder AI · NOK blanks go to the NOK rack, never to the magazine', async ({ page }) => {
   await page.goto('/projetos/smart-solder-b/');
-  await page.click('#b-quality');
+  await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
   await page.click('#b-nok');
   const r = await page.evaluate(() => {
     type B = { result: string | null };

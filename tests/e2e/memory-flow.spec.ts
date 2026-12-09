@@ -23,7 +23,7 @@ test.describe('Memory Flow 3D', () => {
     // optional screenshots of every camera, for visual review: MF_SHOTS=<folder>
     const shots = process.env.MF_SHOTS;
     if (shots) {
-      await page.click('#b-quality');
+      await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
       for (const v of ['planta', 'limpa', 'testes', 'utilidades', 'logistica', 'cima']) {
         await page.click(`#v-${v}`);
         await page.waitForTimeout(3500);
@@ -35,7 +35,7 @@ test.describe('Memory Flow 3D', () => {
 
   test('compares the three scenarios and restarts with new parameters', async ({ page }) => {
     await page.goto('/projetos/memory-flow-3d/');
-    await page.click('#b-quality'); // lighter rendering on the software GPU
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false)); // lighter rendering on the software GPU
     await page.click('#tab-cmp');
     await expect(page.locator('#c-out table.cmp')).toHaveCount(2, { timeout: 60_000 });
     await expect(page.locator('#c-out table.cmp').first().locator('thead th')).toHaveText(['', 'Atual', 'AMR', 'AMR + IA']);
@@ -54,7 +54,7 @@ test.describe('Memory Flow 3D', () => {
 
   test('clicking a machine opens its card', async ({ page }) => {
     await page.goto('/projetos/memory-flow-3d/');
-    await page.click('#b-quality');
+    await page.evaluate(() => (window as unknown as { __quality: (h: boolean) => void }).__quality(false));
     // look straight down at DIC02 (plan x 34.0, z 66.8) and click the centre of the canvas
     await page.evaluate(() => {
       const s = (window as unknown as { __mf: { stage: { camera: { position: { set: (...a: number[]) => void } }; controls: { target: { set: (...a: number[]) => void }; update: () => void } } } }).__mf.stage;
