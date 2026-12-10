@@ -72,7 +72,7 @@ src/
                                     bandejas nas colunas, tempo do elevador (puro)
     cell.ts · main.ts               LOGIMAT com duas aberturas (armazém abastece, linha retira), 2 câmeras fixas por abertura que
                                     conferem a mão do operador, bipagem na entrada e na saída, visão em primeira pessoa do operador,
-                                    painel E-PART 2, nobreak e climatização; ciclo WMS → Gateway → WAMAS → operador → visão → SDACK
+                                    painel Grid E-parts, nobreak e climatização; ciclo WMS → Gateway → WAMAS → operador → visão → SDACK
   portal/                           portal
 public/
   projetos.json                     lista de projetos do portal

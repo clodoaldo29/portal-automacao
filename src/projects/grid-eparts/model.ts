@@ -8,7 +8,7 @@
 // top ("Estudo das bandejas"), camera 675 mm over the tray ("Automação câmera"; the client asked for two fixed cameras per opening), 185 mm
 // per tray, reel diameters ("Pontos críticos"), reel weights ("Dimensionamento"), need ("Posição e peso"), the
 // box drawing and the photos of the installed machine.
-// PROVISIONAL: box sizes and boxes per tray (estimated from the photos), lift speed and handling times.
+// Box sizes measured on the client's KB-02 and KB-04 (sketch and photos). PROVISIONAL: lift speed and handling times.
 
 /** LOGIMAT tray: usable 4025 × 1323 mm, 400 kg payload, 185 mm product height. */
 export const TRAY = { w: 4.025, d: 1.323, maxKg: 400, product: 0.185 };
@@ -23,11 +23,18 @@ export const TRAYS_TOTAL = 52;
 export type Kind = 'small' | 'large';
 export const KINDS: Kind[] = ['small', 'large'];
 
-/** Boxes on the trays (outer size, m): x along the tray width (the reel axis), z along its depth. */
+/**
+ * Denso boxes on the trays (outer size, m, measured on the client's boxes): KB-02 280 × 235 × 95 mm, KB-04
+ * 473 × 280 × 175 mm. x runs along the tray width (the reel axis), z along its depth: the reels stand on their edge,
+ * so the depth must take the reel diameter (KB-04: 473 mm for the 13″/15″ reels, the 280 mm side along x). On the
+ * tray the boxes stand side by side from the front edge, the spare depth at the back: KB-02 17 × 4, KB-04 14 × 2.
+ */
 export const BOX: Record<Kind, { name: string; w: number; d: number; h: number; kg: number; reels: number }> = {
-  small: { name: 'KB-02', w: 0.287, d: 0.33, h: 0.086, kg: 0.3, reels: 12 },
-  large: { name: 'KB-04', w: 0.2, d: 0.44, h: 0.175, kg: 0.6, reels: 5 },
+  small: { name: 'KB-02', w: 0.235, d: 0.28, h: 0.095, kg: 0.3, reels: 12 },
+  large: { name: 'KB-04', w: 0.28, d: 0.473, h: 0.175, kg: 0.6, reels: 5 },
 };
+/** Colour of the Denso boxes: light blue polypropylene. */
+export const BOX_COLOR = 0x7fbbe8;
 /** Reels: 7″ (Ø180) and 13″ (Ø330; 15″ is Ø374), average weight. */
 export const REEL: Record<Kind, { d: number; kg: number; label: string }> = {
   small: { d: 0.18, kg: 0.3, label: '7″' },

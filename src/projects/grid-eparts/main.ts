@@ -38,7 +38,7 @@ function writeForm(p: GridParams) {
   f('p-reels').value = String(p.reels); f('p-target').value = String(p.target);
 }
 if (!benchMin) {
-  try { const s = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (s && typeof s === 'object') Object.assign(cell.params, s, { wrongPick: false }); } catch { /* defaults */ }
+  try { const s = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (s && typeof s === 'object') Object.assign(cell.params, s, { wrongPick: false, trays: 'ambas' }); } catch { /* defaults */ }
 }
 writeForm(cell.params);
 $<HTMLFormElement>('params').addEventListener('submit', e => {
@@ -48,10 +48,15 @@ $<HTMLFormElement>('params').addEventListener('submit', e => {
   p.pickS = v('p-pick', d.pickS, 2, 60); p.scanS = v('p-scan', d.scanS, 0.5, 20); p.visionS = v('p-vision', d.visionS, 0.5, 10);
   p.reels = Math.round(v('p-reels', d.reels, 1, 10)); p.target = Math.round(v('p-target', d.target, 1, 400));
   writeForm(p);
-  try { const { wrongPick: _w, ...keep } = p; localStorage.setItem(PKEY, JSON.stringify(keep)); } catch { /* not saved */ }
+  try { const { wrongPick: _w, trays: _t, ...keep } = p; localStorage.setItem(PKEY, JSON.stringify(keep)); } catch { /* not saved */ }
   cell.resetStats();
   $('p-status').textContent = 'Aplicado. Indicadores zerados.';
 });
+// trays the orders call: KB-02 only, KB-04 only or both
+const trayBtns = (['pequenas', 'grandes', 'ambas'] as const).map(k => ({ k, b: $(`b-trays-${k}`) }));
+const showTrays = () => trayBtns.forEach(({ k, b }) => b.setAttribute('aria-pressed', String(cell.params.trays === k)));
+trayBtns.forEach(({ k, b }) => { b.onclick = () => { cell.params.trays = k; showTrays(); }; });
+showTrays();
 const wrongBtn = $('b-wrong');
 wrongBtn.onclick = () => { cell.params.wrongPick = !cell.params.wrongPick; wrongBtn.setAttribute('aria-pressed', String(cell.params.wrongPick)); };
 let cut = false;
@@ -69,7 +74,7 @@ for (const k of KINDS) {
   [`${REEL[k].label} · ${L.trays[k]} bandejas`, n0(capacity(L, k)), n0(NEED[k]), pct(coverage(L, k))].forEach(t => { tr.insertCell().textContent = t; });
 }
 const desc = (k: 'small' | 'large') => `${boxesPerTray(L, k)} caixas ${BOX[k].name} de ${L.perBox[k]} carretéis ${REEL[k].label} = ${n0(reelsPerTray(L, k))} por bandeja`;
-$('cap-note').textContent = `80% das bandejas só com caixas pequenas (${desc('small')}), 20% só com caixas grandes (${desc('large')}). Caixas por bandeja estimadas pelas fotos: confirmar. Base do LOGIMAT ${num(MACHINE.w, 2)} × ${num(MACHINE.d, 2)} m (≈ ${n0(MACHINE.w * MACHINE.d)} m²), contra ${n0(TODAY.area)} m² do estoque de hoje.`;
+$('cap-note').textContent = `80% das bandejas só com caixas pequenas (${desc('small')}), 20% só com caixas grandes (${desc('large')}). Caixas medidas nas da Denso: KB-02 280 × 235 × 95 mm e KB-04 473 × 280 × 175 mm, azul-claro. Base do LOGIMAT ${num(MACHINE.w, 2)} × ${num(MACHINE.d, 2)} m (≈ ${n0(MACHINE.w * MACHINE.d)} m²), contra ${n0(TODAY.area)} m² do estoque de hoje.`;
 const wBody = $<HTMLTableSectionElement>('w-rows');
 for (const k of KINDS) {
   const tr = wBody.insertRow(), kg = fullTrayKg(L, k);
@@ -118,8 +123,8 @@ const LABELS: LabelDef[] = [
   { lines: ['Elevador e extrator'], x: 2.0, y: 4.6, z: 0 },
   { lines: ['Abastecimento · lado do armazém'], x: -1.0, y: 0.5, z: FZ + 0.25 },
   { lines: ['Retirada · lado da linha SMD'], x: 1.0, y: 0.5, z: -FZ - 0.25 },
-  { lines: ['Visão: 2 câmeras por abertura (E-PART 2)'], x: -1.0, y: 2.45, z: FZ + 0.2 },
-  { lines: ['Painel E-PART 2'], x: -3.9, y: 2.15, z: FZ + 1.15 },
+  { lines: ['Visão: 2 câmeras por abertura'], x: -1.0, y: 2.45, z: FZ + 0.2 },
+  { lines: ['Painel Grid E-parts'], x: -3.9, y: 2.15, z: FZ + 1.15 },
   { lines: ['Nobreak 30 kVA · baterias · transformador'], x: INFRA_X, y: 1.65, z: 0.2 },
   { lines: ['Painel elétrico · CLP e visão'], x: INFRA_X, y: 2.2, z: -1.8 },
   { lines: ['Climatização · temperatura e umidade'], x: HVAC_X, y: 2.55, z: -1.3 },

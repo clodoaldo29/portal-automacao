@@ -40,6 +40,11 @@
         <button id="v-infra" aria-pressed="false">Infraestrutura</button>
         <button id="v-tour" aria-pressed="false">Tour</button>
       </div>
+      <div class="group" aria-label="Bandejas">
+        <button id="b-trays-pequenas" aria-pressed="false" title="As ordens chamam só as bandejas de caixas pequenas KB-02 (carretéis de 7″)">Caixas pequenas</button>
+        <button id="b-trays-grandes" aria-pressed="false" title="As ordens chamam só as bandejas de caixas grandes KB-04 (carretéis de 13″/15″)">Caixas grandes</button>
+        <button id="b-trays-ambas" aria-pressed="true" title="As ordens chamam os dois tipos de bandeja (84% das ordens de 7″)">Ambas</button>
+      </div>
       <div class="group" aria-label="Operação">
         <button id="b-wrong" aria-pressed="false" title="Parte das ordens começa na caixa ao lado da bipada; as câmeras veem a mão fora da posição, barram e o operador corrige antes da confirmação">Simular caixa errada</button>
         <button id="b-play" aria-pressed="false">Pausar</button>
@@ -180,7 +185,7 @@
     </section>
 
     <footer>Arraste para girar · role para zoom · botão direito move<br><br>
-      Grid E-parts · Denso (DNAZ): armazém vertical LOGIMAT para os carretéis SMD, com duas aberturas (abastecimento pelo lado do armazém, retirada pelo lado da linha), caixas KB-02 e KB-04 nas bandejas, bipagem de cada carretel na entrada e na saída, 4 câmeras fixas (2 por abertura) conferindo a mão do operador contra a posição bipada e integração WMS → Gateway → WAMAS → E-PART 2 (FIFO, aging, curva ABC). Medidas da máquina, da abertura e da câmera dos estudos do projeto; caixas por bandeja e tempos provisórios. <a href="/">Portal</a></footer>
+      Grid E-parts · Denso (DNAZ): armazém vertical LOGIMAT para os carretéis SMD, com duas aberturas (abastecimento pelo lado do armazém, retirada pelo lado da linha), caixas KB-02 e KB-04 nas bandejas, bipagem de cada carretel na entrada e na saída, 4 câmeras fixas (2 por abertura) conferindo a mão do operador contra a posição bipada e integração WMS → Gateway → WAMAS → Grid E-parts (FIFO, aging, curva ABC). Medidas da máquina, da abertura e da câmera dos estudos do projeto; caixas KB-02 e KB-04 medidas nas da Denso; tempos provisórios. <a href="/">Portal</a></footer>
   </aside>
 </div>
 <script type="module" src="/src/projects/grid-eparts/main.ts"></script>
