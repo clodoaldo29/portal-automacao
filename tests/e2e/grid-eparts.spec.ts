@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // Grid E-parts reference: 30 simulated minutes, default (provisional) parameters, no wrong picks.
 // When the cycle or its defaults change on purpose, re-measure and update in the same commit.
-const REFERENCE = { minutes: 30, orders: 48, reels: 93, scans: 93, checks: 93, ng: 0 };
+const REFERENCE = { minutes: 30, orders: 49, reels: 84, scans: 84, checks: 84, ng: 0 };
 
 type Cell = { step: (dt: number) => void };
 const run = (page: import('@playwright/test').Page, seconds: number) =>
@@ -21,7 +21,7 @@ test.describe('Grid E-parts · armazém vertical', () => {
     await expect(page.locator('#k-access')).not.toHaveText('—');
     await expect(page.locator('#flow-rows tr')).toHaveCount(8);
     await expect(page.locator('#cap-rows tr')).toHaveCount(2);
-    await expect(page.locator('#w-rows tr.over')).toHaveCount(1);
+    await expect(page.locator('#w-rows tr.over')).toHaveCount(0); // real KB-04: the large tray (≈ 325 kg) is within the 400 kg payload
     await expect(page.locator('#k-scans')).not.toHaveText('0');
     await expect(page.locator('#b-cut')).toHaveAttribute('aria-pressed', 'false');
     await expect(page.locator('#log li').first()).toBeVisible();

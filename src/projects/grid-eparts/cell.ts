@@ -20,7 +20,7 @@ import { at, box, canvasTex, cyl, glow, mk, shadowify, std } from '../../sim/kit
 import type { Materials } from '../../sim/materials';
 import { mergeStatic } from '../../sim/merge';
 import { clamp, ease } from '../../sim/math';
-import { ACCESS_Z, BOX, CAMERA, COL_Z, LAYOUT, MACHINE, OPEN, REEL, TRAY, ZONES, allocateSlots, boxesPerTray, liftTime, type Kind, type Layout } from './model';
+import { ACCESS_Z, BOX, BOX_COLOR, CAMERA, COL_Z, LAYOUT, MACHINE, OPEN, REEL, TRAY, ZONES, allocateSlots, boxesPerTray, liftTime, type Kind, type Layout } from './model';
 
 // ---------- layout ----------
 const HW = MACHINE.w / 2, HD = MACHINE.d / 2;
@@ -94,6 +94,8 @@ export const meanAccess = (s: GridStats) => {
 interface Tray {
   id: number; kind: Kind; slotY: number; slotZ: number; name: string; busy: boolean;
   g: THREE.Group; reels: THREE.InstancedMesh; fill: number[];
+  /** Detailed boxes (ribs, rim, red code) out of the store; plain walls while the tray sits in its slot, hidden by the cladding. */
+  detail: THREE.Object3D[]; plain: THREE.Mesh;
 }
 interface Task { dur: number; start?: () => void; tick?: (u: number) => void; done?: () => void; busy?: 'lift' | 'op' | 'vision' }
 
@@ -177,7 +179,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   const log: LogLine[] = [];
 
   const cream = std(0xefebe0, 0.08, 0.55), creamDark = std(0xdcd7c9, 0.1, 0.55), plinth = std(0x24272c, 0.2, 0.6);
-  const galv = std(0xb9c0c6, 0.75, 0.35), boxBlue = std(0x9ec4ec, 0.0, 0.6), hood = std(0x1d2024, 0.2, 0.5);
+  const galv = std(0xb9c0c6, 0.75, 0.35), boxBlue = std(new THREE.Color(BOX_COLOR).convertSRGBToLinear(), 0.0, 0.45), hood = std(0x1d2024, 0.2, 0.5);
   const railMat = std(0xa7afb7, 0.7, 0.35);
 
   // ---------- machine: frame, cladding (cut away to see inside), plinth and top ----------
@@ -266,14 +268,48 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   const boxW = (k: Kind) => TRAY.w / layout.cols[k], boxD = (k: Kind) => TRAY.d / layout.rows[k];
   const reelD = { small: REEL.small.d, large: REEL.large.d };
   /** Space one reel takes along the box (the row of a full box fills it). */
-  const reelT = { small: (BOX.small.w - 0.02) / layout.perBox.small, large: (BOX.large.w - 0.02) / layout.perBox.large };
+  const reelT = { small: (BOX.small.w - 0.024) / layout.perBox.small, large: (BOX.large.w - 0.024) / layout.perBox.large };
   const boxH = { small: BOX.small.h, large: BOX.large.h };
   // reels stand on their edge, axis along x (faces to the side), side by side in the box
   const reelGeo = (d: number) => new THREE.CylinderGeometry(d / 2, d / 2, 1, 24, 1).rotateZ(Math.PI / 2);
   const geo = { small: reelGeo(reelD.small), large: reelGeo(reelD.large) };
+  /**
+   * Denso folding box (KB-02 / KB-04): thin walls, a rim around the top, a band around the foot, corner posts and
+   * vertical ribs on the outside, as on the client's boxes. Everything stays within the outer size BOX[k].
+   */
   function boxesGeo(k: Kind) {
     const parts: THREE.BufferGeometry[] = [];
-    const w = BOX[k].w, d = BOX[k].d, h = boxH[k], t = 0.005;
+    const w = BOX[k].w, d = BOX[k].d, h = boxH[k], t = 0.004, o = 0.006, y0 = BASE_T;
+    const rimH = 0.012, footH = Math.min(0.03, h * 0.28), post = 0.018;
+    const add = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => parts.push(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z));
+    for (let c = 0; c < layout.cols[k]; c++) for (let r = 0; r < layout.rows[k]; r++) {
+      const x = -TRAY.w / 2 + (c + 0.5) * boxW(k), z = -TRAY.d / 2 + (r + 0.5) * boxD(k);
+      const iw = w - 2 * o, id = d - 2 * o; // walls sit inside the rim and the foot band
+      add(iw, t, id, x, y0 + t / 2, z);
+      for (const s of [-1, 1]) {
+        add(t, h, id, x + s * (iw / 2 - t / 2), y0 + h / 2, z);
+        add(iw, h, t, x, y0 + h / 2, z + s * (id / 2 - t / 2));
+        // rim and foot band, out to the full outer size
+        add(o, rimH, d, x + s * (w / 2 - o / 2), y0 + h - rimH / 2, z);
+        add(w - 2 * o, rimH, o, x, y0 + h - rimH / 2, z + s * (d / 2 - o / 2));
+        add(o * 0.7, footH, d - 2 * post, x + s * (w / 2 - o * 0.35), y0 + footH / 2, z);
+        add(w - 2 * post, footH, o * 0.7, x, y0 + footH / 2, z + s * (d / 2 - o * 0.35));
+        for (const q of [-1, 1]) add(post, h - rimH, post, x + s * (w / 2 - post / 2), y0 + (h - rimH) / 2, z + q * (d / 2 - post / 2));
+        // vertical ribs between foot and rim
+        const ribH = h - rimH - footH, ribY = y0 + footH + ribH / 2;
+        for (const f of [-1 / 6, 1 / 6]) {
+          add(o * 0.8, ribH, 0.01, x + s * (w / 2 - o * 0.4), ribY, z + f * d);
+          add(0.01, ribH, o * 0.8, x + f * w, ribY, z + s * (d / 2 - o * 0.4));
+        }
+      }
+    }
+    return BufferGeometryUtils.mergeBufferGeometries(parts)!;
+  }
+  const boxes = { small: boxesGeo('small'), large: boxesGeo('large') };
+  /** Plain box walls for the stored trays: few triangles for the 52 trays. */
+  function plainGeo(k: Kind) {
+    const parts: THREE.BufferGeometry[] = [];
+    const w = BOX[k].w, d = BOX[k].d, h = boxH[k], t = 0.006;
     for (let c = 0; c < layout.cols[k]; c++) for (let r = 0; r < layout.rows[k]; r++) {
       const x = -TRAY.w / 2 + (c + 0.5) * boxW(k), z = -TRAY.d / 2 + (r + 0.5) * boxD(k);
       parts.push(new THREE.BoxGeometry(w, t, d).translate(x, BASE_T + t / 2, z));
@@ -282,9 +318,33 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
         parts.push(new THREE.BoxGeometry(w, h, t).translate(x, BASE_T + h / 2, z + s * (d / 2 - t / 2)));
       }
     }
-    return BufferGeometryUtils.mergeBufferGeometries(parts.map(p => p.toNonIndexed()))!;
+    return BufferGeometryUtils.mergeBufferGeometries(parts)!;
   }
-  const boxes = { small: boxesGeo('small'), large: boxesGeo('large') };
+  const plain = { small: plainGeo('small'), large: plainGeo('large') };
+  /** Red box code (KB02 / KB04) on both ends of every box, on the foot band, as printed on the client's boxes. */
+  function labelMat(k: Kind) {
+    const [cv, g] = mk(256, 64);
+    g.fillStyle = '#d3281f';
+    g.font = 'bold 58px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(BOX[k].name.replace('-', ''), 128, 35);
+    return new THREE.MeshBasicMaterial({ map: canvasTex(cv), transparent: true, depthWrite: false });
+  }
+  function labelsGeo(k: Kind) {
+    const parts: THREE.BufferGeometry[] = [];
+    const w = BOX[k].w, d = BOX[k].d, footH = Math.min(0.03, boxH[k] * 0.28), lh = footH * 0.9, lw = lh * 4;
+    for (let c = 0; c < layout.cols[k]; c++) for (let r = 0; r < layout.rows[k]; r++) {
+      const x = -TRAY.w / 2 + (c + 0.5) * boxW(k), z = -TRAY.d / 2 + (r + 0.5) * boxD(k);
+      for (const s of [-1, 1]) {
+        const p = new THREE.PlaneGeometry(lw, lh);
+        if (s < 0) p.rotateY(Math.PI);
+        parts.push(p.translate(x + s * w * 0.18, BASE_T + footH / 2, z + s * (d / 2 + 0.0008)));
+      }
+    }
+    return BufferGeometryUtils.mergeBufferGeometries(parts)!;
+  }
+  const labels = { small: { geo: labelsGeo('small'), mat: labelMat('small') }, large: { geo: labelsGeo('large'), mat: labelMat('large') } };
   const trayGeo = BufferGeometryUtils.mergeBufferGeometries([
     new THREE.BoxGeometry(TRAY.w + 0.04, BASE_T, TRAY.d + 0.02).translate(0, BASE_T / 2, 0),
     ...[-1, 1].map(s => new THREE.BoxGeometry(TRAY.w + 0.04, 0.07, 0.012).translate(0, 0.035, s * (TRAY.d / 2 + 0.01))),
@@ -298,7 +358,10 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   const trays: Tray[] = slots.map((slot, id) => {
     const kind = slot.kind;
     const g = new THREE.Group();
-    g.add(new THREE.Mesh(trayGeo, galv), new THREE.Mesh(boxes[kind], boxBlue));
+    const detail = [new THREE.Mesh(boxes[kind], boxBlue), new THREE.Mesh(labels[kind].geo, labels[kind].mat)];
+    const plainMesh = new THREE.Mesh(plain[kind], boxBlue);
+    for (const m of detail) m.visible = false;
+    g.add(new THREE.Mesh(trayGeo, galv), plainMesh, ...detail);
     const n = boxesPerTray(layout, kind);
     const reels = new THREE.InstancedMesh(geo[kind], reelMats[kind], n);
     g.add(reels);
@@ -310,7 +373,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
       fill.push(Math.round(layout.perBox[kind] * (0.3 + 0.7 * rng())));
       reels.setColorAt(i, colors[kind][Math.floor(rng() * colors[kind].length)]);
     }
-    const t: Tray = { id, kind, slotY: slot.y, slotZ: slot.z, name: String(id + 1).padStart(3, '0'), busy: false, g, reels, fill };
+    const t: Tray = { id, kind, slotY: slot.y, slotZ: slot.z, name: String(id + 1).padStart(3, '0'), busy: false, g, reels, fill, detail, plain: plainMesh };
     for (let i = 0; i < n; i++) setBox(t, i);
     return t;
   });
@@ -323,7 +386,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   /** The reels of a box: one cylinder as long as the row of reels, from the left wall of the box. */
   function setBox(t: Tray, i: number) {
     const k = t.kind, n = t.fill[i], p = boxPos(k, i), len = Math.max(1e-4, n * reelT[k]);
-    tmpP.set(p.x - BOX[k].w / 2 + 0.01 + len / 2, BASE_T + 0.006 + reelD[k] / 2, p.z);
+    tmpP.set(p.x - BOX[k].w / 2 + 0.012 + len / 2, BASE_T + 0.006 + reelD[k] / 2, p.z);
     tmpS.set(n ? len : 0, n ? 1 : 0, n ? 1 : 0);
     t.reels.setMatrixAt(i, tmpM.compose(tmpP, tmpQ, tmpS));
     t.reels.instanceMatrix.needsUpdate = true;
@@ -635,7 +698,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   const cartPos = (st: Station, k: Kind) => new THREE.Vector3(st.opX - st.side * CART.x + st.side * CART.slot, 1.01 + reelD[k] / 2, st.side * (OP_D + CART.z));
   const boxTop = (t: Tray, i: number) => { const w = worldBox(t, i); return new THREE.Vector3(w.x, w.y + BASE_T + reelD[t.kind] / 2 + 0.02, w.z); };
   /** Where reel n of a box stands (they line up from the left wall), resting on the box floor. */
-  const slotAt = (t: Tray, i: number, n: number) => { const w = worldBox(t, i), k = t.kind; return new THREE.Vector3(w.x - BOX[k].w / 2 + 0.01 + (n + 0.5) * reelT[k], w.y + BASE_T + 0.006 + reelD[k] / 2, w.z); };
+  const slotAt = (t: Tray, i: number, n: number) => { const w = worldBox(t, i), k = t.kind; return new THREE.Vector3(w.x - BOX[k].w / 2 + 0.012 + (n + 0.5) * reelT[k], w.y + BASE_T + 0.006 + reelD[k] / 2, w.z); };
   /** From the hand to the slot: across at a height that clears the box walls, then straight down (e 0 → 1). */
   function overWalls(k: Kind, from: THREE.Vector3, slot: THREE.Vector3, e: number) {
     const clear = Math.max(from.y, slot.y + boxH[k] + 0.03);
@@ -881,6 +944,10 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     for (const st of ST) st.run.step(dt, () => stationIdle(st), (k, s) => { if (k === 'op') stats.side[st.side].opT += s; else if (k === 'vision') stats.visionT += s; });
     liftRun.step(dt, liftIdle, (k, s) => { if (k === 'lift') stats.liftT += s; });
     lift.position.y = liftY;
+    for (const t of trays) {
+      const out = t.g.parent !== machine || Math.abs(t.g.position.y - t.slotY) > 1e-4 || Math.abs(t.g.position.z - t.slotZ) > 1e-4;
+      if (out !== t.detail[0].visible) { for (const m of t.detail) m.visible = out; t.plain.visible = !out; }
+    }
     for (const st of ST) {
       applyBody(st);
       if (st.state !== 'working') st.focus.set(st.opX, OPEN.y + 0.15, st.side * (ACCESS_Z + 0.1)); // waiting: eyes on the opening

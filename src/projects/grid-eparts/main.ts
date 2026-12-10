@@ -69,7 +69,7 @@ for (const k of KINDS) {
   [`${REEL[k].label} · ${L.trays[k]} bandejas`, n0(capacity(L, k)), n0(NEED[k]), pct(coverage(L, k))].forEach(t => { tr.insertCell().textContent = t; });
 }
 const desc = (k: 'small' | 'large') => `${boxesPerTray(L, k)} caixas ${BOX[k].name} de ${L.perBox[k]} carretéis ${REEL[k].label} = ${n0(reelsPerTray(L, k))} por bandeja`;
-$('cap-note').textContent = `80% das bandejas só com caixas pequenas (${desc('small')}), 20% só com caixas grandes (${desc('large')}). Caixas por bandeja estimadas pelas fotos: confirmar. Base do LOGIMAT ${num(MACHINE.w, 2)} × ${num(MACHINE.d, 2)} m (≈ ${n0(MACHINE.w * MACHINE.d)} m²), contra ${n0(TODAY.area)} m² do estoque de hoje.`;
+$('cap-note').textContent = `80% das bandejas só com caixas pequenas (${desc('small')}), 20% só com caixas grandes (${desc('large')}). Caixas medidas nas da Denso: KB-02 280 × 235 × 95 mm e KB-04 473 × 280 × 175 mm, azul-claro. Base do LOGIMAT ${num(MACHINE.w, 2)} × ${num(MACHINE.d, 2)} m (≈ ${n0(MACHINE.w * MACHINE.d)} m²), contra ${n0(TODAY.area)} m² do estoque de hoje.`;
 const wBody = $<HTMLTableSectionElement>('w-rows');
 for (const k of KINDS) {
   const tr = wBody.insertRow(), kg = fullTrayKg(L, k);
