@@ -26,10 +26,11 @@ export const KINDS: Kind[] = ['small', 'large'];
 /**
  * Denso boxes on the trays (outer size, m, measured on the client's boxes): KB-02 280 × 235 × 95 mm, KB-04
  * 473 × 280 × 175 mm. x runs along the tray width (the reel axis), z along its depth: the reels stand on their edge,
- * so the depth must take the reel diameter (KB-04: 473 mm for the 13″/15″ reels, the 280 mm side along x).
+ * so the depth must take the reel diameter (KB-04: 473 mm for the 13″/15″ reels, the 280 mm side along x). On the
+ * tray the boxes stand side by side from the front edge, the spare depth at the back: KB-02 17 × 4, KB-04 14 × 2.
  */
 export const BOX: Record<Kind, { name: string; w: number; d: number; h: number; kg: number; reels: number }> = {
-  small: { name: 'KB-02', w: 0.28, d: 0.235, h: 0.095, kg: 0.3, reels: 12 },
+  small: { name: 'KB-02', w: 0.235, d: 0.28, h: 0.095, kg: 0.3, reels: 12 },
   large: { name: 'KB-04', w: 0.28, d: 0.473, h: 0.175, kg: 0.6, reels: 5 },
 };
 /** Colour of the Denso boxes: light blue polypropylene. */

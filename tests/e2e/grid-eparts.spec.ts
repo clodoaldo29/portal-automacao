@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // Grid E-parts reference: 30 simulated minutes, default (provisional) parameters, no wrong picks.
 // When the cycle or its defaults change on purpose, re-measure and update in the same commit.
-const REFERENCE = { minutes: 30, orders: 49, reels: 84, scans: 84, checks: 84, ng: 0 };
+const REFERENCE = { minutes: 30, orders: 50, reels: 94, scans: 96, checks: 96, ng: 0 };
 
 type Cell = { step: (dt: number) => void };
 const run = (page: import('@playwright/test').Page, seconds: number) =>
@@ -24,6 +24,12 @@ test.describe('Grid E-parts · armazém vertical', () => {
     await expect(page.locator('#w-rows tr.over')).toHaveCount(0); // real KB-04: the large tray (≈ 325 kg) is within the 400 kg payload
     await expect(page.locator('#k-scans')).not.toHaveText('0');
     await expect(page.locator('#b-cut')).toHaveAttribute('aria-pressed', 'false');
+    // tray choice: both by default, one kind at a time on request
+    await expect(page.locator('#b-trays-ambas')).toHaveAttribute('aria-pressed', 'true');
+    await page.click('#b-trays-grandes');
+    await expect(page.locator('#b-trays-grandes')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#b-trays-ambas')).toHaveAttribute('aria-pressed', 'false');
+    await page.click('#b-trays-ambas');
     await expect(page.locator('#log li').first()).toBeVisible();
     if (process.env.MF_SHOTS) await page.screenshot({ path: `${process.env.MF_SHOTS}/grid-eparts.png` });
     expect(errors).toEqual([]);

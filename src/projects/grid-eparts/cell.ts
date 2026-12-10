@@ -57,8 +57,11 @@ export interface GridParams {
   target: number;
   /** Simulate wrong boxes: the operator uses the box next to the right one. */
   wrongPick: boolean;
+  /** Trays the orders call: only KB-02 trays, only KB-04 trays, or both (84% of the orders for 7″ reels). */
+  trays: TrayChoice;
 }
-export const DEFAULT_GRID: GridParams = { liftSpeed: 1.0, extractS: 5, pickS: 5, scanS: 2, visionS: 1, reels: 2, target: 90, wrongPick: false };
+export type TrayChoice = 'pequenas' | 'grandes' | 'ambas';
+export const DEFAULT_GRID: GridParams = { liftSpeed: 1.0, extractS: 5, pickS: 5, scanS: 2, visionS: 1, reels: 2, target: 90, wrongPick: false, trays: 'ambas' };
 export const WRONG_RATE = 0.12;
 /** Share of orders for small reels (small reels are 84% of the reels the operation stores). */
 const SMALL_SHARE = 0.84;
@@ -265,7 +268,12 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   const reelMats = { small: [sideMat(layout.perBox.small), reelFace, reelFace], large: [sideMat(layout.perBox.large), reelFace, reelFace] };
   const oneReel = [sideMat(1), reelFace, reelFace];
   /** Box pitch on the tray (the boxes themselves are BOX[k].w × BOX[k].d). */
-  const boxW = (k: Kind) => TRAY.w / layout.cols[k], boxD = (k: Kind) => TRAY.d / layout.rows[k];
+  /** Box pitch: the boxes stand side by side (1 mm apart), centred along the width and pushed to the front (+z) edge, the spare depth at the back. */
+  const boxW = (k: Kind) => BOX[k].w + 0.001, boxD = (k: Kind) => BOX[k].d + 0.001;
+  const boxXZ = (k: Kind, c: number, r: number) => ({
+    x: -layout.cols[k] * boxW(k) / 2 + (c + 0.5) * boxW(k),
+    z: TRAY.d / 2 - 0.004 - layout.rows[k] * boxD(k) + (r + 0.5) * boxD(k),
+  });
   const reelD = { small: REEL.small.d, large: REEL.large.d };
   /** Space one reel takes along the box (the row of a full box fills it). */
   const reelT = { small: (BOX.small.w - 0.024) / layout.perBox.small, large: (BOX.large.w - 0.024) / layout.perBox.large };
@@ -283,7 +291,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     const rimH = 0.012, footH = Math.min(0.03, h * 0.28), post = 0.018;
     const add = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => parts.push(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z));
     for (let c = 0; c < layout.cols[k]; c++) for (let r = 0; r < layout.rows[k]; r++) {
-      const x = -TRAY.w / 2 + (c + 0.5) * boxW(k), z = -TRAY.d / 2 + (r + 0.5) * boxD(k);
+      const { x, z } = boxXZ(k, c, r);
       const iw = w - 2 * o, id = d - 2 * o; // walls sit inside the rim and the foot band
       add(iw, t, id, x, y0 + t / 2, z);
       for (const s of [-1, 1]) {
@@ -311,7 +319,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     const parts: THREE.BufferGeometry[] = [];
     const w = BOX[k].w, d = BOX[k].d, h = boxH[k], t = 0.006;
     for (let c = 0; c < layout.cols[k]; c++) for (let r = 0; r < layout.rows[k]; r++) {
-      const x = -TRAY.w / 2 + (c + 0.5) * boxW(k), z = -TRAY.d / 2 + (r + 0.5) * boxD(k);
+      const { x, z } = boxXZ(k, c, r);
       parts.push(new THREE.BoxGeometry(w, t, d).translate(x, BASE_T + t / 2, z));
       for (const s of [-1, 1]) {
         parts.push(new THREE.BoxGeometry(t, h, d).translate(x + s * (w / 2 - t / 2), BASE_T + h / 2, z));
@@ -335,7 +343,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     const parts: THREE.BufferGeometry[] = [];
     const w = BOX[k].w, d = BOX[k].d, footH = Math.min(0.03, boxH[k] * 0.28), lh = footH * 0.9, lw = lh * 4;
     for (let c = 0; c < layout.cols[k]; c++) for (let r = 0; r < layout.rows[k]; r++) {
-      const x = -TRAY.w / 2 + (c + 0.5) * boxW(k), z = -TRAY.d / 2 + (r + 0.5) * boxD(k);
+      const { x, z } = boxXZ(k, c, r);
       for (const s of [-1, 1]) {
         const p = new THREE.PlaneGeometry(lw, lh);
         if (s < 0) p.rotateY(Math.PI);
@@ -381,7 +389,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   /** Box centre in tray coordinates. */
   function boxPos(kind: Kind, i: number) {
     const c = i % layout.cols[kind], r = Math.floor(i / layout.cols[kind]);
-    return { x: -TRAY.w / 2 + (c + 0.5) * boxW(kind), z: -TRAY.d / 2 + (r + 0.5) * boxD(kind) };
+    return boxXZ(kind, c, r);
   }
   /** The reels of a box: one cylinder as long as the row of reels, from the left wall of the box. */
   function setBox(t: Tray, i: number) {
@@ -571,7 +579,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
       g.strokeStyle = '#8aa0b6'; g.lineWidth = 2; g.strokeRect(mx, my, mw, mh);
       g.fillStyle = '#9ec4ec';
       for (let i = 0; i < layout.cols[t.kind]; i++) for (let j = 0; j < layout.rows[t.kind]; j++) {
-        const bw = mw / layout.cols[t.kind], bh = mh / layout.rows[t.kind];
+        const bw = mw / layout.cols[t.kind], bh = (mh * boxD(t.kind)) / TRAY.d; // to scale in depth: the spare depth shows at the bottom
         g.fillStyle = i === c && j === r ? '#f59e0b' : '#9ec4ec';
         g.fillRect(mx + i * bw + 1, my + (layout.rows[t.kind] - 1 - j) * bh + 1, bw - 2, bh - 2);
       }
@@ -610,7 +618,8 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   // ---------- orders ----------
   let nextId = 1;
   function newOrder(st: Station): Order | null {
-    const kind: Kind = rng() < SMALL_SHARE ? 'small' : 'large';
+    const draw = rng(); // always drawn, so 'ambas' keeps the same sequence of orders
+    const kind: Kind = params.trays === 'pequenas' ? 'small' : params.trays === 'grandes' ? 'large' : draw < SMALL_SHARE ? 'small' : 'large';
     const store = st.type === 'abastecimento';
     const n = kind === 'small' ? Math.max(1, Math.round(params.reels)) : 1;
     const list = trays.filter(t => t.kind === kind && !t.busy);

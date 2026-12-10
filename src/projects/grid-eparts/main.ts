@@ -38,7 +38,7 @@ function writeForm(p: GridParams) {
   f('p-reels').value = String(p.reels); f('p-target').value = String(p.target);
 }
 if (!benchMin) {
-  try { const s = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (s && typeof s === 'object') Object.assign(cell.params, s, { wrongPick: false }); } catch { /* defaults */ }
+  try { const s = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (s && typeof s === 'object') Object.assign(cell.params, s, { wrongPick: false, trays: 'ambas' }); } catch { /* defaults */ }
 }
 writeForm(cell.params);
 $<HTMLFormElement>('params').addEventListener('submit', e => {
@@ -48,10 +48,15 @@ $<HTMLFormElement>('params').addEventListener('submit', e => {
   p.pickS = v('p-pick', d.pickS, 2, 60); p.scanS = v('p-scan', d.scanS, 0.5, 20); p.visionS = v('p-vision', d.visionS, 0.5, 10);
   p.reels = Math.round(v('p-reels', d.reels, 1, 10)); p.target = Math.round(v('p-target', d.target, 1, 400));
   writeForm(p);
-  try { const { wrongPick: _w, ...keep } = p; localStorage.setItem(PKEY, JSON.stringify(keep)); } catch { /* not saved */ }
+  try { const { wrongPick: _w, trays: _t, ...keep } = p; localStorage.setItem(PKEY, JSON.stringify(keep)); } catch { /* not saved */ }
   cell.resetStats();
   $('p-status').textContent = 'Aplicado. Indicadores zerados.';
 });
+// trays the orders call: KB-02 only, KB-04 only or both
+const trayBtns = (['pequenas', 'grandes', 'ambas'] as const).map(k => ({ k, b: $(`b-trays-${k}`) }));
+const showTrays = () => trayBtns.forEach(({ k, b }) => b.setAttribute('aria-pressed', String(cell.params.trays === k)));
+trayBtns.forEach(({ k, b }) => { b.onclick = () => { cell.params.trays = k; showTrays(); }; });
+showTrays();
 const wrongBtn = $('b-wrong');
 wrongBtn.onclick = () => { cell.params.wrongPick = !cell.params.wrongPick; wrongBtn.setAttribute('aria-pressed', String(cell.params.wrongPick)); };
 let cut = false;
