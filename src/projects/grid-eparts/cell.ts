@@ -7,7 +7,7 @@
 // Conecthus gateway turns it into a WAMAS telegram, the LOGIMAT brings the tray (the touch screen shows the box and
 // the light bar marks it), the operator scans each reel with the handheld (on the way in and on the way out of the
 // machine), two fixed cameras over each opening (four in all) follow the operator's hand into the box and compare it
-// with the scanned position (double check, E-PART 2), and the confirmation (SDACK) closes the order.
+// with the scanned position (double check), and the confirmation (SDACK) closes the order.
 //
 // Trays carry blue boxes: small boxes (small reels) on 80% of the trays, large boxes on the other 20%.
 // Axes: x along the tray width, z from the production side (-z) to the warehouse side (+z), y up.
@@ -74,7 +74,7 @@ export const STEPS: { id: StepId; label: string }[] = [
   { id: 'logimat', label: 'LOGIMAT traz a bandeja' },
   { id: 'operador', label: 'Operador na caixa indicada' },
   { id: 'bipagem', label: 'Bipagem do carretel (coletor)' },
-  { id: 'visao', label: 'Visão confere a mão na caixa (E-PART 2)' },
+  { id: 'visao', label: 'Visão confere a mão na caixa' },
   { id: 'sdack', label: 'Confirmação SDACK · saldo' },
 ];
 
@@ -167,7 +167,7 @@ function reelTextures() {
   return { edge, face: canvasTex(cf) };
 }
 
-/** Text panel on a canvas (WAMAS touch screen, E-PART 2 dashboard). */
+/** Text panel on a canvas (WAMAS touch screen, Grid E-parts dashboard). */
 function screen(w: number, h: number) {
   const [c, g] = mk(w, h);
   const tex = canvasTex(c);
@@ -591,7 +591,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   }
   ST.forEach(st => drawTerminal(st, 'Aguardando ordem', '#5b6b7c'));
 
-  // ---------- E-PART 2 dashboard (43" TV on a stand, warehouse side) ----------
+  // ---------- Grid E-parts dashboard (43" TV on a stand, warehouse side) ----------
   const dash = screen(1024, 576);
   const tv = new THREE.Group();
   tv.position.set(-HW - 1.5, 0, HD + 1.1);
@@ -918,7 +918,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     g.fillStyle = '#0f1824'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#16324f'; g.fillRect(0, 0, W, 70);
     g.fillStyle = '#ffffff'; g.font = `700 38px ${font}`; g.textBaseline = 'middle';
-    g.fillText('E-PART 2 · Grid E-parts', 24, 36);
+    g.fillText('Grid E-parts', 24, 36);
     g.font = `600 26px ${font}`; g.fillStyle = '#9fc7ef';
     g.fillText('22,0 °C · 45% UR', W - 230, 36);
     const tile = (x: number, label: string, value: string, color = '#ffffff') => {
