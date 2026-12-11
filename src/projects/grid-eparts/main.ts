@@ -67,17 +67,31 @@ cutBtn.onclick = () => { cut = !cut; cell.setCutaway(cut); cutBtn.setAttribute('
 // ---------- cameras: field of view and the camera screen (as on the CV-X of the test) ----------
 let fov = false;
 const fovBtn = $('b-fov');
-fovBtn.onclick = () => { fov = !fov; cell.setCameraFields(fov && !camFollow); fovBtn.setAttribute('aria-pressed', String(fov)); };
+fovBtn.onclick = () => { fov = !fov; cell.setCameraFields(fov); fovBtn.setAttribute('aria-pressed', String(fov)); };
 const pipCam = new THREE.PerspectiveCamera(LENS.vfov, Math.tan((LENS.hfov * Math.PI) / 360) / Math.tan((LENS.vfov * Math.PI) / 360), 0.03, 20);
 const pipEl = $('pip'), pipCap = $('pip-cap'), roiBox = $('pip-box'), stageEl = $('stage');
 const PIP = { x: 12, y: 12, w: 0, h: 0 };
-let pipOn = false, pipSide: Side = 1, inPip = false, capText = '';
-const pipBtn = $('b-pip');
-pipBtn.onclick = () => { pipOn = !pipOn; pipEl.hidden = !pipOn; pipBtn.setAttribute('aria-pressed', String(pipOn)); };
+/**
+ * Cameras A1, A2 (side A, warehouse) and B1, B2 (side B, line): 1 on the left and 2 on the right of whoever faces the
+ * machine on that side. A button shows that camera's screen; the same button again closes it.
+ */
+const CAMERAS = (['a1', 'a2', 'b1', 'b2'] as const).map(id => {
+  const side: Side = id[0] === 'a' ? 1 : -1, left = id[1] === '1';
+  // facing the machine, the operator's right is +x on side A and -x on side B
+  return { id, name: id.toUpperCase(), side, sx: ((left ? -1 : 1) * side) as 1 | -1, half: left ? 'direita' : 'esquerda', b: $(`b-cam-${id}`) };
+});
+let pip: (typeof CAMERAS)[number] | null = null, inPip = false;
+const showPip = (c: typeof pip) => {
+  pip = c;
+  pipEl.hidden = !c;
+  CAMERAS.forEach(k => k.b.setAttribute('aria-pressed', String(k === c)));
+  if (c) pipCap.textContent = `Câmera ${c.name} · lado ${c.side > 0 ? 'A (armazém)' : 'B (linha)'} · confere a metade ${c.half} · ZLKC 8 mm`;
+};
+CAMERAS.forEach(c => { c.b.onclick = () => showPip(pip === c ? null : c); });
 const sizeV = new THREE.Vector2();
 /** After the main view: the camera image in the lower left corner of the same canvas (not on the PNG shots). */
 stage.scene.onAfterRender = (r, _s, c) => {
-  if (!pipOn || inPip || c !== stage.camera || r.getRenderTarget()) return;
+  if (!pip || inPip || c !== stage.camera || r.getRenderTarget()) return;
   const cv = r.domElement, pr = r.getPixelRatio();
   if (Math.abs(cv.width - Math.round(cv.clientWidth * pr)) > 2) return; // a PNG shot renders at its own size
   const w = stageEl.clientWidth < 700 ? 176 : 336, h = Math.round(w / pipCam.aspect);
@@ -86,7 +100,7 @@ stage.scene.onAfterRender = (r, _s, c) => {
     pipEl.style.width = `${w}px`; pipEl.style.height = `${h}px`;
   }
   inPip = true;
-  const cam = cell.camera(pipSide);
+  const cam = cell.camera(pip.side, pip.sx);
   pipCam.position.copy(cam.pos);
   pipCam.up.copy(cam.up);
   pipCam.lookAt(cam.target);
@@ -94,7 +108,7 @@ stage.scene.onAfterRender = (r, _s, c) => {
   const labelsOn = page.labels.visible, mirror = stage.mirror.visible;
   if (labelsOn) page.labels.setVisible(false);
   stage.mirror.visible = false;
-  if (fov && !camFollow) cell.setCameraFields(false); // the real camera does not see the drawn fields
+  if (fov) cell.setCameraFields(false); // the real camera does not see the drawn fields
   // the main pass may end on a transparent material with depth writes off: the clear would then keep its depth
   r.state.buffers.depth.setMask(true);
   r.state.buffers.color.setMask(true);
@@ -107,7 +121,7 @@ stage.scene.onAfterRender = (r, _s, c) => {
   r.setViewport(0, 0, sizeV.x, sizeV.y);
   if (labelsOn) page.labels.setVisible(true);
   stage.mirror.visible = mirror;
-  if (fov && !camFollow) cell.setCameraFields(true);
+  if (fov) cell.setCameraFields(true);
   inPip = false;
   // the region the camera checks: the opening of the box of the order, red while it looks for the hand, green when it matches
   const ndc = cam.roi ? cam.roi.corners.map(p => p.clone().project(pipCam)) : [];
@@ -115,10 +129,6 @@ stage.scene.onAfterRender = (r, _s, c) => {
     roiBox.setAttribute('points', ndc.map(p => `${(((p.x + 1) / 2) * w).toFixed(1)},${(((1 - p.y) / 2) * h).toFixed(1)}`).join(' '));
     roiBox.setAttribute('stroke', `#${cam.roi.color.toString(16).padStart(6, '0')}`);
   } else roiBox.removeAttribute('points');
-  // as the operator sees it: on the front the operator's right is +x, on the rear it is -x
-  const right = cam.sx * pipSide > 0;
-  const text = `Câmera ${right ? 'direita' : 'esquerda'} · ${pipSide > 0 ? 'lado armazém' : 'lado linha'} · olha a metade ${right ? 'esquerda' : 'direita'} · ZLKC 8 mm`;
-  if (text !== capText) pipCap.textContent = capText = text;
 };
 
 // ---------- panel ----------
@@ -192,9 +202,6 @@ cell.resetStats();
 /** Views that follow the operator's eyes; the view definition is refreshed whenever one is chosen. */
 const EYES: Record<string, Side> = { 'olho-armazem': 1, 'olho-linha': -1 };
 let follow: Side | null = null;
-/** Views through the vision camera of a side: the one that checks the box of the order, with the lens of the datasheet. */
-const CAMS: Record<string, Side> = { 'cam-armazem': 1, 'cam-linha': -1 };
-let camFollow: Side | null = null;
 type V3 = [number, number, number];
 const views: Record<string, { pos: V3; target: V3 }> = {
   geral: { pos: [7.8, 6.2, 10.5], target: [0, 3.2, 0.3] },
@@ -202,8 +209,6 @@ const views: Record<string, { pos: V3; target: V3 }> = {
   linha: { pos: [-1.6, 2.3, -5.6], target: [0, 1.1, -1.6] },
   'olho-armazem': { pos: [0, 1.62, 2.7], target: [0, 1, 0.8] },
   'olho-linha': { pos: [0, 1.62, -2.7], target: [0, 1, -0.8] },
-  'cam-armazem': { pos: [0, 1.8, 1.6], target: [-1, 1, 1.6] },
-  'cam-linha': { pos: [0, 1.8, -1.6], target: [-1, 1, -1.6] },
   elevador: { pos: [8.5, 4.4, 1.2], target: [0, 3.6, 0] },
   infra: { pos: [10.8, 3.6, 6.8], target: [4.2, 0.9, -0.2] },
 };
@@ -214,7 +219,6 @@ const LOOK = 0.12, FREE_S = 4, HOLD_S = 1.5;
 const MAX_DOWN = Math.sin((50 * Math.PI) / 180);
 /** Entering the view: the eye starts facing the machine (the tray at the opening), then follows the work. */
 const eyeLook = (side: Side) => { const pos = cell.eye(side).pos; return { pos, target: cell.ahead(side).sub(pos).setLength(LOOK).add(pos) }; };
-const setCamView = (name: string) => { const c = cell.camera(CAMS[name]); views[name].pos = [c.pos.x, c.pos.y, c.pos.z]; views[name].target = [c.target.x, c.target.y, c.target.z]; };
 const setEyeView = (name: string) => { const e = eyeLook(EYES[name]); views[name].pos = [e.pos.x, e.pos.y, e.pos.z]; views[name].target = [e.target.x, e.target.y, e.target.z]; };
 const orbit = { min: stage.controls.minDistance, maxPolar: stage.controls.maxPolarAngle, speed: stage.controls.rotateSpeed, fov: stage.camera.fov };
 /** First-person mode: no zoom or pan, the head can look up as well; back to the normal orbit on the other views. */
@@ -225,11 +229,6 @@ const setLookAround = (on: boolean) => {
   stage.controls.rotateSpeed = on ? 0.35 : orbit.speed; // a head turn, not a walk around the machine
   stage.camera.fov = on ? 70 : orbit.fov; // wide like the eye, so the hands show at the bottom of the view
   stage.camera.updateProjectionMatrix();
-};
-/** Through a vision camera: fixed, no orbit, the vertical angle of the lens. */
-const setCameraLook = (on: boolean) => {
-  stage.controls.enableRotate = !on;
-  if (on) { stage.controls.enableZoom = stage.controls.enablePan = false; stage.camera.fov = LENS.vfov; stage.camera.updateProjectionMatrix(); }
 };
 let dragging = false, freeUntil = 0, settle = 0;
 stage.controls.addEventListener('start', () => { dragging = true; });
@@ -247,12 +246,6 @@ page.start({
     cell.firstPerson(follow);
     const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000);
     lastT = now;
-    if (camFollow && now > settle) {
-      // fixed camera; it switches to the other one of the side when the box of the order is in the other half
-      const c = cell.camera(camFollow);
-      stage.camera.position.copy(c.pos);
-      stage.controls.target.copy(c.target);
-    }
     if (follow && now > settle) {
       // the eye rides on the operator's head; it turns to the work unless the mouse has it
       const e = cell.eye(follow);
@@ -269,16 +262,11 @@ page.start({
   },
   onView: name => {
     if (name in EYES) setEyeView(name);
-    if (name in CAMS) setCamView(name);
-    camFollow = name in CAMS ? CAMS[name] : null;
-    cell.setCameraFields(fov && !camFollow); // the drawn fields would start at the eye
-    pipSide = name === 'linha' || name === 'olho-linha' || name === 'cam-linha' ? -1 : 1; // the camera screen shows the side being watched
     follow = name in EYES ? EYES[name] : null;
     settle = performance.now() + 950; // let the camera fly to the eye first
     freeUntil = settle + HOLD_S * 1000; // then a moment facing the machine before following the work
     setLookAround(follow !== null);
-    setCameraLook(camFollow !== null);
-    page.labels.setVisible(!(name in EYES) && !(name in CAMS) && ($('b-labels').getAttribute('aria-pressed') !== 'false'));
+    page.labels.setVisible(!(name in EYES) && ($('b-labels').getAttribute('aria-pressed') !== 'false'));
   },
   panel,
   shotName: (w, h) => `grid-eparts-${w}x${h}.png`,

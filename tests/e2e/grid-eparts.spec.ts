@@ -31,19 +31,18 @@ test.describe('Grid E-parts · armazém vertical', () => {
     await expect(page.locator('#b-trays-ambas')).toHaveAttribute('aria-pressed', 'false');
     await page.click('#b-trays-ambas');
     await expect(page.locator('#log li').first()).toBeVisible();
-    // vision cameras: field of view, camera screen in the corner and the view through each camera
+    // vision cameras: field of view; A1, A2, B1, B2 open the screen of that camera, the same button closes it
     await page.click('#b-fov');
     await expect(page.locator('#b-fov')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#pip')).toBeHidden();
-    await page.click('#b-pip');
-    await expect(page.locator('#pip')).toBeVisible();
-    await expect(page.locator('#pip-cap')).toContainText('ZLKC 8 mm');
-    for (const v of ['cam-armazem', 'cam-linha']) {
-      await page.click(`#v-${v}`);
-      await expect(page.locator(`#v-${v}`)).toHaveAttribute('aria-pressed', 'true');
+    for (const c of ['a1', 'a2', 'b1', 'b2']) {
+      await page.click(`#b-cam-${c}`);
+      await expect(page.locator('#pip')).toBeVisible();
+      await expect(page.locator('#pip-cap')).toContainText(`Câmera ${c.toUpperCase()}`);
+      await expect(page.locator('#b-cam-a1')).toHaveAttribute('aria-pressed', String(c === 'a1'));
     }
-    await page.click('#v-geral');
-    await page.click('#b-pip');
+    await page.click('#b-cam-b2');
+    await expect(page.locator('#pip')).toBeHidden();
     await page.click('#b-fov');
     if (process.env.MF_SHOTS) await page.screenshot({ path: `${process.env.MF_SHOTS}/grid-eparts.png` });
     expect(errors).toEqual([]);
