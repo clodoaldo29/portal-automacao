@@ -424,7 +424,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     side: Side; type: Order['type']; run: ReturnType<typeof runner>;
     state: 'new' | 'waiting' | 'working' | 'done'; order: Order | null; tray: Tray | null; callT: number;
     op: THREE.Group; upper: THREE.Group; head: THREE.Mesh; torso: THREE.Mesh; legs: THREE.Mesh[]; left: Arm; right: Arm; body: Body;
-    cart: THREE.Group; opX: number; scanner: THREE.Mesh; beam: THREE.Mesh; focus: THREE.Vector3;
+    crew: THREE.Group; cart: THREE.Group; opX: number; scanner: THREE.Mesh; beam: THREE.Mesh; focus: THREE.Vector3;
     hand: Record<Kind, THREE.Mesh>; cams: THREE.Group[]; fields: THREE.Object3D[]; cone: THREE.Mesh; coneMat: THREE.MeshBasicMaterial;
     mark: THREE.Mesh; markMat: THREE.MeshBasicMaterial; led: THREE.Mesh; ledMat: THREE.MeshBasicMaterial; ledGlow: THREE.Sprite;
     term: ReturnType<typeof screen>; andon: Andon;
@@ -510,6 +510,10 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     const andon = andons.make(machine, side * (HW - 0.1), OPEN.y1 + 0.05, z + side * 0.06);
     andon.state = 'run';
     andon.lamps.forEach(l => l.gl.scale.setScalar(0.5));
+    // the operator and everything that goes with them (cart, reel in hand, scanner beam), shown or hidden together;
+    // the group sits at the origin, so its children keep their world positions
+    const crew = new THREE.Group();
+    scene.add(crew);
     // operator: legs, an upper body that leans at the hips, arms with shoulder and elbow (driven by a small IK);
     // the left hand (cart side) carries the reel, the right hand holds the handheld scanner. Local +z is forward.
     const op = new THREE.Group();
@@ -551,10 +555,10 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     right.el.add(scanner);
     op.rotation.y = side > 0 ? Math.PI : 0; // facing the machine
     shadowify(op);
-    scene.add(op);
+    crew.add(op);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 1, 6), beamMat);
     beam.visible = false;
-    scene.add(beam);
+    crew.add(beam);
     const cart = new THREE.Group();
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) cart.add(at(box(0.03, 1.05, 0.03, M.alu), sx * 0.38, 0.55, sz * 0.24));
     for (const y of [0.3, 0.65, 1.0]) cart.add(at(box(0.8, 0.02, 0.5, M.cabinet), 0, y, 0));
@@ -570,7 +574,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     }
     cart.add(cartReels);
     shadowify(cart);
-    scene.add(cart);
+    crew.add(cart);
     const hand = { small: new THREE.Mesh(geo.small, oneReel), large: new THREE.Mesh(geo.large, oneReel) };
     hand.small.scale.set(0.012, 1, 1);
     hand.large.scale.set(0.03, 1, 1);
@@ -583,11 +587,11 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
         h.add(q);
       }
       h.visible = false;
-      scene.add(h);
+      crew.add(h);
     }
     return {
       side, type: side > 0 ? 'abastecimento' : 'retirada', run: runner(), state: 'new', order: null, tray: null, callT: 0,
-      op, upper, head, torso, legs, left, right, body: { turn: 0, lean: 0, stepIn: 0 }, cart, opX: 0, focus: new THREE.Vector3(0, OPEN.y + 0.1, side * ACCESS_Z), scanner, beam, hand, cams, fields, cone, coneMat, mark, markMat, led, ledMat, ledGlow, term, andon,
+      op, upper, head, torso, legs, left, right, body: { turn: 0, lean: 0, stepIn: 0 }, crew, cart, opX: 0, focus: new THREE.Vector3(0, OPEN.y + 0.1, side * ACCESS_Z), scanner, beam, hand, cams, fields, cone, coneMat, mark, markMat, led, ledMat, ledGlow, term, andon,
     };
   }
   const stations: Record<Side, Station> = { 1: buildStation(1), [-1]: buildStation(-1) } as Record<Side, Station>;
@@ -1006,6 +1010,8 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     /** Eye of the operator of a side and the point the eye looks at (into the opening and the machine). */
     /** First person: hide that operator's head, torso and legs (the arms and hands stay in view). */
     firstPerson(side: Side | null) { for (const st of ST) { const v = st.side !== side; st.head.visible = st.torso.visible = v; st.legs.forEach(l => { l.visible = v; }); } },
+    /** Operators shown or hidden, with their carts (both openings); the work goes on the same, only the picture changes. */
+    setCrew(on: boolean) { for (const st of ST) st.crew.visible = on; },
     /** Point straight ahead of the operator, on the tray at the opening: where the eye looks first and while waiting. */
     ahead(side: Side) { const st = stations[side]; return new THREE.Vector3(st.opX, OPEN.y + 0.15, side * (ACCESS_Z + 0.1)); },
     eye(side: Side) {

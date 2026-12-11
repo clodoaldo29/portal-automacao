@@ -9,7 +9,7 @@ table.flow2 td.done { color: var(--run); }
 table.flow2 td.now { color: #3aa0ff; font-weight: 700; }
 /* camera screen: the image of one camera in the corner of the scene (drawn by the renderer), the region it checks on top */
 /* title and every button on one line of the header: tighter buttons; the subtitle goes on narrower screens */
-.dock button { padding: 8px 6px; font-size: 13.5px; }
+.dock button { padding: 8px 5px; font-size: 13.5px; }
 .dock { gap: 4px; }
 .dock .group { padding: 3px 2px; }
 .plaque h1 { font-size: 21px; }
