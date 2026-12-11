@@ -1,0 +1,23 @@
+/* Grid E-parts page styles. Kept in a linked file (after sim.css) rather than an inline <style>: the build moves the shared CSS after inline styles, which undid these overrides on the live site. */
+.kpi ul.log { border-top: 0; padding: 0; gap: 4px; }
+.kpi ul.log li { display: block; font-size: 12.5px; padding-left: 10px; border-left: 3px solid var(--run); }
+.kpi ul.log li.ng { border-color: var(--alarm); color: #f0a0a0; }
+table.cells tr.over td:nth-child(2) { color: #f08a8a; font-weight: 700; }
+table.flow2 td:nth-child(n+2), table.flow2 th:nth-child(n+2) { text-align: center; width: 64px; }
+table.flow2 th small { font-weight: 500; color: var(--muted); }
+table.flow2 td.done { color: var(--run); }
+table.flow2 td.now { color: #3aa0ff; font-weight: 700; }
+/* camera screen: the image of one camera in the corner of the scene (drawn by the renderer), the region it checks on top */
+/* title and every button on one line of the header: tighter buttons; the subtitle goes on narrower screens */
+.dock button { padding: 8px 6px; font-size: 13.5px; }
+.dock { gap: 4px; }
+.dock .group { padding: 3px 2px; }
+.plaque h1 { font-size: 21px; }
+@media (max-width: 1850px) { .plaque p { display: none; } }
+/* speed and play change their text (1× … 32×, Pausar/Animar): fixed widths so the bar does not wrap */
+#b-speed { min-width: 3.3em; } #b-play { min-width: 4.9em; }
+.dock .lbl { font-size: 13px; font-weight: 600; color: #9fc7ef; padding: 0 4px 0 8px; }
+.pip { position: absolute; left: 12px; bottom: 12px; outline: 2px solid #f5c518; pointer-events: none; z-index: 2; }
+.pip svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.pip p { position: absolute; left: -2px; bottom: 100%; margin: 0 0 2px; padding: 3px 8px; border-radius: 4px 4px 0 0; white-space: nowrap;
+  font: 600 12.5px/1.2 var(--font); color: #fff; background: rgba(15, 24, 36, .88); }

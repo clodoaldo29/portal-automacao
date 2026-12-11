@@ -44,6 +44,12 @@ test.describe('Grid E-parts · armazém vertical', () => {
     await page.click('#b-cam-b2');
     await expect(page.locator('#pip')).toBeHidden();
     await page.click('#b-fov');
+    // title and every button on one line of the header (runs on the build, where the shared CSS comes before the page's)
+    await page.setViewportSize({ width: 1600, height: 900 });
+    const rows = await page.evaluate(() => [document.querySelector('.plaque'), document.querySelector('.dock')]
+      .map(e => e!.getBoundingClientRect()).map(r => ({ top: r.top, height: r.height })));
+    expect(Math.abs(rows[0].top - rows[1].top)).toBeLessThan(30);
+    expect(rows[1].height).toBeLessThan(60);
     if (process.env.MF_SHOTS) await page.screenshot({ path: `${process.env.MF_SHOTS}/grid-eparts.png` });
     expect(errors).toEqual([]);
   });
