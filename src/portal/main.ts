@@ -211,6 +211,17 @@ function renderGrid() {
 }
 
 $('q').addEventListener('input', renderGrid);
+
+// who is logged in (the Worker answers /api/eu; without it, as on the local dev server, the box stays hidden)
+fetch('/api/eu', { cache: 'no-store' })
+  .then(r => (r.ok && (r.headers.get('Content-Type') || '').includes('json') ? r.json() : null))
+  .then((me: { nome?: string; email?: string; admin?: boolean } | null) => {
+    if (!me) return;
+    $('who-name').textContent = me.nome || me.email || '';
+    $('who-admin').hidden = !me.admin;
+    $('who').hidden = false;
+  })
+  .catch(() => {});
 window.addEventListener('popstate', () => go(fromAddress(), false));
 
 const getJSON = (file: string) => fetch(`${import.meta.env.BASE_URL}${file}`, { cache: 'no-cache' })

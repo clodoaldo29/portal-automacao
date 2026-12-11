@@ -6,6 +6,7 @@ import { defineConfig } from 'vite';
 // To add a project, add its index.html here.
 const pages = {
   portal: 'index.html',
+  admin: 'admin/index.html',
   'transfer-flow-3d': 'projetos/transfer-flow-3d/index.html',
   'memory-flow-3d': 'projetos/memory-flow-3d/index.html',
   'memory-flow-inspecao': 'projetos/memory-flow-3d/inspecao/index.html',

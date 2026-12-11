@@ -171,8 +171,36 @@ métrica. Exemplo: `"metricLabels": { "uph": "Capacidade" }`.
 
 ## Publicação
 
-`wrangler.jsonc` roda `npm run build` e publica `dist/`. Acesso de clientes: Cloudflare Zero Trust → Access →
-Applications, uma aplicação por caminho (ex.: `/projetos/transfer-flow-3d/*`) com os e-mails liberados.
+`wrangler.jsonc` roda `npm run build` e publica `dist/` com o Worker `worker/index.ts` na frente.
+
+## Login e acesso por projeto
+
+Todo pedido passa pelo Worker antes de qualquer arquivo. Sem sessão, só abrem as telas de entrada (`/entrar`). Com
+sessão, cada pessoa vê só os projetos liberados para ela: página, capa e as listas `projetos.json`/`clientes.json`
+filtradas. O administrador vê tudo e cuida dos acessos em `/admin/`. Os dados ficam no D1 `portal-acesso`
+(tabelas em `migrations/`).
+
+- **Cadastro pelo admin:** dados completos, ou só o e-mail. Nos dois casos o painel gera um link de ativação (uso
+  único, 8 h) que o admin envia; a pessoa completa os dados e cria a senha. O portal não envia e-mail.
+- **Pedido de acesso:** quem abre um link sem cadastro pode solicitar. O pedido fica em "Pendentes" até o admin
+  liberar os projetos. Quem já entra e abre um projeto não liberado pode pedir aquele projeto.
+- **Senha:** mínimo de 10 caracteres, com letras e números. Esqueceu: o admin gera um link de troca de senha.
+- **Segurança:**
+  - Senha com PBKDF2 mais o segredo `SESSION_KEY`.
+  - Sessão em cookie HttpOnly, que vence após 12 h sem uso ou 30 dias.
+  - 5 senhas erradas travam a conta por 15 min.
+  - O campo opcional "acesso até" encerra o acesso no fim do dia (horário de Manaus).
+  - Registro de entradas, projetos abertos e ações do admin.
+- **Projetos novos:** não são liberados para ninguém automaticamente; o admin marca cada um quando estiver pronto.
+
+Primeira publicação:
+1. `npx wrangler secret put SESSION_KEY` (valor aleatório; trocá-lo invalida todas as senhas).
+2. `npx wrangler d1 migrations apply portal-acesso --remote`.
+3. `npm run admin:inicial -- <email> [<email>] --site https://<endereço>`: cria os administradores e mostra o link
+   de ativação de cada um.
+
+Local: `npm run dev:acesso` (portal com login em http://localhost:8787; segredo em `.dev.vars`, fora do git) e
+`npm run admin:inicial -- <email> --local`. Testes: `npm run test:acesso`.
 
 ## Licenças
 

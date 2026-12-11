@@ -1,13 +1,25 @@
 {
-  // Static site: Vite builds into dist/ and Cloudflare serves those files, with no server code.
+  // Vite builds the site into dist/; the Worker (worker/index.ts) runs before every file is served and checks the
+  // login and the projects released to each person (database D1 portal-acesso, tables in migrations/).
   "name": "portal-automacao",
+  "main": "worker/index.ts",
   "compatibility_date": "2025-09-01",
   "build": {
     "command": "npm run build"
   },
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "none"
-  }
+    "not_found_handling": "none",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "portal-acesso",
+      "database_id": "60c0d5a2-bcad-4f67-9d35-ff3dec895fff",
+      "migrations_dir": "migrations"
+    }
+  ]
 }

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Acessos · Projetos de Automação</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="/src/admin/admin.css">
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div>
+      <div class="eyebrow">Administração</div>
+      <h1>Acessos ao portal</h1>
+    </div>
+    <div class="who"><span id="me"></span><a href="/">Projetos</a><form method="post" action="/sair"><button type="submit">Sair</button></form></div>
+  </div>
+</header>
+<main class="wrap">
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="t-usuarios" aria-selected="true">Usuários <b id="n-usuarios"></b></button>
+    <button role="tab" id="t-pendentes" aria-selected="false">Pendentes <b id="n-pendentes" class="alert"></b></button>
+    <button role="tab" id="t-registro" aria-selected="false">Registro</button>
+  </nav>
+
+  <section id="p-usuarios">
+    <div class="tools">
+      <input id="q" type="search" placeholder="Buscar por nome, e-mail ou empresa" aria-label="Buscar usuários">
+      <button class="primary" id="b-novo">Novo usuário</button>
+    </div>
+    <div class="table"><table>
+      <thead><tr><th>Pessoa</th><th>Empresa · função</th><th>Situação</th><th>Projetos</th><th>Acesso até</th><th>Último acesso</th><th></th></tr></thead>
+      <tbody id="users"></tbody>
+    </table></div>
+  </section>
+
+  <section id="p-pendentes" hidden><div id="pending" class="cards"></div></section>
+
+  <section id="p-registro" hidden>
+    <div class="table"><table>
+      <thead><tr><th>Quando</th><th>E-mail</th><th>O quê</th><th>Detalhe</th><th>Rede</th></tr></thead>
+      <tbody id="log"></tbody>
+    </table></div>
+  </section>
+  <p class="state" id="state">Carregando…</p>
+</main>
+
+<dialog id="d-user">
+  <form method="dialog" id="f-user">
+    <h2 id="d-title">Novo usuário</h2>
+    <p class="hint" id="d-hint">Para só liberar o e-mail, deixe os dados em branco: a pessoa preenche ao ativar o acesso.</p>
+    <div class="grid2">
+      <label class="full">E-mail<input name="email" type="email" required maxlength="160"></label>
+      <label class="full">Nome completo<input name="nome" maxlength="120"></label>
+      <label>Empresa<input name="empresa" maxlength="120"></label>
+      <label>Função<input name="funcao" maxlength="120"></label>
+      <label>Setor<input name="setor" maxlength="120"></label>
+      <label>Telefone<input name="telefone" type="tel" maxlength="40"></label>
+      <label>Acesso até <small>(opcional)</small><input name="acesso_ate" type="date"></label>
+    </div>
+    <h3>Projetos liberados</h3>
+    <div class="projects" id="d-projects"></div>
+    <p class="erro" id="d-erro" role="alert"></p>
+    <div class="actions"><button type="button" id="d-cancel">Cancelar</button><button class="primary" type="submit" id="d-save">Salvar</button></div>
+  </form>
+</dialog>
+
+<dialog id="d-link">
+  <h2 id="l-title">Link de acesso</h2>
+  <p class="hint" id="l-hint"></p>
+  <div class="linkrow"><input id="l-url" readonly aria-label="Link"><button class="primary" id="l-copy">Copiar</button></div>
+  <div class="actions"><button id="l-close">Fechar</button></div>
+</dialog>
+
+<script type="module" src="/src/admin/main.ts"></script>
+</body>
+</html>
