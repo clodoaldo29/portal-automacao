@@ -64,6 +64,11 @@ cell.setCutaway(cut);
 const cutBtn = $('b-cut');
 cutBtn.onclick = () => { cut = !cut; cell.setCutaway(cut); cutBtn.setAttribute('aria-pressed', String(cut)); };
 
+// operators and their carts in the picture or not (the operation runs the same)
+let crew = true;
+const crewBtn = $('b-crew');
+crewBtn.onclick = () => { crew = !crew; cell.setCrew(crew); crewBtn.setAttribute('aria-pressed', String(crew)); };
+
 // ---------- cameras: field of view and the camera screen (as on the CV-X of the test) ----------
 let fov = false;
 const fovBtn = $('b-fov');

@@ -44,6 +44,13 @@ test.describe('Grid E-parts · armazém vertical', () => {
     await page.click('#b-cam-b2');
     await expect(page.locator('#pip')).toBeHidden();
     await page.click('#b-fov');
+    // operators and their carts leave the picture and come back
+    const crewShown = () => page.evaluate(() => [1, -1].map(s => (window as any).__grid.cell.stations[s].crew.visible));
+    await page.click('#b-crew');
+    await expect(page.locator('#b-crew')).toHaveAttribute('aria-pressed', 'false');
+    expect(await crewShown()).toEqual([false, false]);
+    await page.click('#b-crew');
+    expect(await crewShown()).toEqual([true, true]);
     // title and every button on one line of the header (runs on the build, where the shared CSS comes before the page's)
     await page.setViewportSize({ width: 1600, height: 900 });
     const rows = await page.evaluate(() => [document.querySelector('.plaque'), document.querySelector('.dock')]
