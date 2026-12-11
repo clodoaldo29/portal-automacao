@@ -31,6 +31,20 @@ test.describe('Grid E-parts · armazém vertical', () => {
     await expect(page.locator('#b-trays-ambas')).toHaveAttribute('aria-pressed', 'false');
     await page.click('#b-trays-ambas');
     await expect(page.locator('#log li').first()).toBeVisible();
+    // vision cameras: field of view, camera screen in the corner and the view through each camera
+    await page.click('#b-fov');
+    await expect(page.locator('#b-fov')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#pip')).toBeHidden();
+    await page.click('#b-pip');
+    await expect(page.locator('#pip')).toBeVisible();
+    await expect(page.locator('#pip-cap')).toContainText('ZLKC 8 mm');
+    for (const v of ['cam-armazem', 'cam-linha']) {
+      await page.click(`#v-${v}`);
+      await expect(page.locator(`#v-${v}`)).toHaveAttribute('aria-pressed', 'true');
+    }
+    await page.click('#v-geral');
+    await page.click('#b-pip');
+    await page.click('#b-fov');
     if (process.env.MF_SHOTS) await page.screenshot({ path: `${process.env.MF_SHOTS}/grid-eparts.png` });
     expect(errors).toEqual([]);
   });

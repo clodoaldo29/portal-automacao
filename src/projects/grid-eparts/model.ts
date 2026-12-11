@@ -5,7 +5,8 @@
 // standing). The trays carry blue boxes: 80% of the trays only KB-02 boxes (12 reels of 7″), 20% only KB-04 boxes
 // (5 reels of 13″ or 15″); never both on one tray.
 // Sources (project folder "DENSO - PROJETO"): base 4616 × 4570 mm, opening 1093 mm and 844 mm from the tray to the
-// top ("Estudo das bandejas"), camera 675 mm over the tray ("Automação câmera"; the client asked for two fixed cameras per opening), 185 mm
+// top ("Estudo das bandejas"), camera 675 mm over the tray ("Automação câmera"; the client asked for two fixed cameras per opening;
+// the test at Denso placed them 1.5 m from the side walls, crossed, with the ZLKC VM0828MP10 lens), 185 mm
 // per tray, reel diameters ("Pontos críticos"), reel weights ("Dimensionamento"), need ("Posição e peso"), the
 // box drawing and the photos of the installed machine.
 // Box sizes measured on the client's KB-02 and KB-04 (sketch and photos). PROVISIONAL: lift speed and handling times.
@@ -85,8 +86,75 @@ export const ACCESS_Z = MACHINE.d / 2 - TRAY.d / 2 - 0.02;
  * hanging from the top; 844 mm from the tray to the housing, 1093 mm of clear opening.
  */
 export const OPEN = { y: 0.9, y0: 0.86, y1: 2.12, hoodH: 0.17 };
-/** Each camera: 675 mm over the tray (CA-LHR8 lens, about 820 × 800 mm of view tilted 20°). */
-export const CAMERA = { overTray: 0.675 };
+/** Inner side walls of the access bay, measured from the centre of the tray. */
+export const BAY_X = TRAY.w / 2 + 0.11;
+/** Lens of the cameras (ZLKC VM0828MP10 datasheet): 8 mm, F2.8–16, 10 MP, 2/3″; angle of view on 2/3″, in degrees. */
+export const LENS = { model: 'ZLKC VM0828MP10', focal: 8, sensor: '2/3″', hfov: 58.5, vfov: 45.5, distortion: -0.81 };
+/**
+ * Cameras of an opening, as in the test at Denso: inside the bay, 675 mm over the product (860 mm over the tray) and
+ * 1.5 m from each inner side wall, crossed: the right camera watches the left half of the tray and the left camera
+ * the right half. Aim (degrees): 37° down and 8° turned towards the boxes, the best cover of the half with this lens
+ * (see cameraCover); landscape image, the length of the tray going up the picture, as on the test image.
+ */
+export const CAMERA = { overTray: 0.675, fromWall: 1.5, pitch: 37, yaw: 8 };
+/** Camera height over the tray and distance from the centre of the tray, along its width. */
+export const CAM_H = TRAY.product + CAMERA.overTray;
+export const CAM_X = BAY_X - CAMERA.fromWall;
+/** Camera distance from the machine centre, along the depth (the tray at the opening is at ACCESS_Z). */
+export const CAM_Z = COL_Z + 0.25;
+
+/** Box pitch on the tray: the boxes stand side by side, 1 mm apart. */
+export const boxPitch = (k: Kind) => ({ w: BOX[k].w + 0.001, d: BOX[k].d + 0.001 });
+/** Box centre in tray coordinates: centred along the width (x), pushed to the front edge (+z), the spare depth at the back. */
+export function boxXZ(l: Layout, k: Kind, c: number, r: number) {
+  const p = boxPitch(k);
+  return { x: -l.cols[k] * p.w / 2 + (c + 0.5) * p.w, z: TRAY.d / 2 - 0.004 - l.rows[k] * p.d + (r + 0.5) * p.d };
+}
+
+export type V3 = [number, number, number];
+/** Camera that watches a box at x (tray coordinates): the one on the other side of the centre (+1: the camera at +x). */
+export const cameraFor = (x: number): 1 | -1 => (x < 0 ? 1 : -1);
+/**
+ * Camera at sx (+1 or -1) of the opening on side (+1 front, -1 rear), in tray coordinates (y up from the tray). The
+ * boxes are not mirrored between the sides, so the aim towards the boxes (+z) is the same on both.
+ */
+export function cameraPose(sx: 1 | -1, side: 1 | -1) {
+  const p = (CAMERA.pitch * Math.PI) / 180, y = (CAMERA.yaw * Math.PI) / 180;
+  const pos: V3 = [sx * CAM_X, CAM_H, side * (CAM_Z - ACCESS_Z)];
+  const dir: V3 = [-sx * Math.cos(p) * Math.cos(y), -Math.sin(p), Math.cos(p) * Math.sin(y)];
+  // image axes: right = dir × up, up = right × dir
+  const n = Math.hypot(dir[2], dir[0]);
+  const right: V3 = [-dir[2] / n, 0, dir[0] / n];
+  const up: V3 = [right[1] * dir[2] - right[2] * dir[1], right[2] * dir[0] - right[0] * dir[2], right[0] * dir[1] - right[1] * dir[0]];
+  return { pos, dir, right, up };
+}
+export type CameraPose = ReturnType<typeof cameraPose>;
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** Point on the image of a camera: [-1…1 left to right, -1…1 bottom to top]; null behind the camera. */
+export function project(c: CameraPose, pt: V3): [number, number] | null {
+  const q: V3 = [pt[0] - c.pos[0], pt[1] - c.pos[1], pt[2] - c.pos[2]];
+  const d = dot(q, c.dir);
+  if (d <= 1e-6) return null;
+  const th = Math.tan((LENS.hfov * Math.PI) / 360), tv = Math.tan((LENS.vfov * Math.PI) / 360);
+  return [dot(q, c.right) / d / th, dot(q, c.up) / d / tv];
+}
+const inside = (p: [number, number] | null) => !!p && Math.abs(p[0]) <= 1 && Math.abs(p[1]) <= 1;
+
+/**
+ * How the cameras of an opening see the boxes of a tray: each box is watched by the camera across the centre. center:
+ * the middle of the box opening is on the image (where the hand goes in); full: the whole opening is.
+ */
+export function cameraCover(l: Layout, k: Kind, side: 1 | -1) {
+  let boxes = 0, full = 0, center = 0;
+  for (let c = 0; c < l.cols[k]; c++) for (let r = 0; r < l.rows[k]; r++) {
+    const b = boxXZ(l, k, c, r), cam = cameraPose(cameraFor(b.x), side), h = BOX[k].h;
+    boxes++;
+    if (inside(project(cam, [b.x, h, b.z]))) center++;
+    const corners: V3[] = [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, e]) => [b.x + (a * BOX[k].w) / 2, h, b.z + (e * BOX[k].d) / 2]);
+    if (corners.every(q => inside(project(cam, q)))) full++;
+  }
+  return { boxes, full, center };
+}
 /** Height one stored tray takes: 7″ reels standing (185 mm product height), 13″/15″ reels standing. */
 export const PITCH: Record<Kind, number> = { small: 0.19, large: 0.4 };
 /** Storage zones of each column: under the opening and above it, up to the top of the machine. */

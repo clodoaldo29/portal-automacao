@@ -19,6 +19,11 @@
   table.flow2 th small { font-weight: 500; color: var(--muted); }
   table.flow2 td.done { color: var(--run); }
   table.flow2 td.now { color: #3aa0ff; font-weight: 700; }
+  /* camera screen: the image of one camera in the corner of the scene (drawn by the renderer), the region it checks on top */
+  .pip { position: absolute; left: 12px; bottom: 12px; outline: 2px solid #f5c518; pointer-events: none; z-index: 2; }
+  .pip svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .pip p { position: absolute; left: -2px; bottom: 100%; margin: 0 0 2px; padding: 3px 8px; border-radius: 4px 4px 0 0; white-space: nowrap;
+    font: 600 12.5px/1.2 var(--font); color: #fff; background: rgba(15, 24, 36, .88); }
 </style>
 </head>
 <body>
@@ -36,6 +41,8 @@
         <button id="v-linha" aria-pressed="false" title="Abertura do lado da linha SMD (retirada)">Lado linha</button>
         <button id="v-olho-armazem" aria-pressed="false" title="Visão do operador do lado do armazém, acompanhando o boneco; arraste o mouse para olhar em volta">Olhar operador · armazém</button>
         <button id="v-olho-linha" aria-pressed="false" title="Visão do operador do lado da linha, acompanhando o boneco; arraste o mouse para olhar em volta">Olhar operador · linha</button>
+        <button id="v-cam-armazem" aria-pressed="false" title="Pela câmera de visão do lado do armazém que confere a caixa da ordem (lente ZLKC 8 mm)">Câmera de visão · armazém</button>
+        <button id="v-cam-linha" aria-pressed="false" title="Pela câmera de visão do lado da linha que confere a caixa da ordem (lente ZLKC 8 mm)">Câmera de visão · linha</button>
         <button id="v-elevador" aria-pressed="false">Elevador</button>
         <button id="v-infra" aria-pressed="false">Infraestrutura</button>
         <button id="v-tour" aria-pressed="false">Tour</button>
@@ -52,6 +59,8 @@
       </div>
       <div class="group" aria-label="Exibição">
         <button id="b-cut" aria-pressed="false" title="Laterais e frente superior transparentes para ver as bandejas e o elevador">Ver por dentro</button>
+        <button id="b-fov" aria-pressed="false" title="Campo de visão de cada câmera (lente ZLKC 8 mm, 58,5° × 45,5°): as duas de cada abertura se cruzam, cada uma olha a metade do outro lado">Campo das câmeras</button>
+        <button id="b-pip" aria-pressed="false" title="Imagem da câmera que confere a caixa da ordem, com a lente real, como no teste">Tela da câmera</button>
         <button id="b-labels" aria-pressed="false">Etiquetas</button>
         <button id="b-kpi" aria-pressed="true">Painel</button>
         <button id="b-shot" aria-pressed="false">Gerar PNG</button>
@@ -60,6 +69,7 @@
   </header>
 
   <div id="stage">
+    <div class="pip" id="pip" hidden><p id="pip-cap"></p><svg id="pip-roi" aria-hidden="true"><polygon id="pip-box" fill="none" stroke-width="2"></polygon></svg></div>
     <div class="modal" id="modal" hidden>
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shot-title">
         <div class="row">
@@ -185,7 +195,7 @@
     </section>
 
     <footer>Arraste para girar · role para zoom · botão direito move<br><br>
-      Grid E-parts · Denso (DNAZ): armazém vertical LOGIMAT para os carretéis SMD, com duas aberturas (abastecimento pelo lado do armazém, retirada pelo lado da linha), caixas KB-02 e KB-04 nas bandejas, bipagem de cada carretel na entrada e na saída, 4 câmeras fixas (2 por abertura) conferindo a mão do operador contra a posição bipada e integração WMS → Gateway → WAMAS → Grid E-parts (FIFO, aging, curva ABC). Medidas da máquina, da abertura e da câmera dos estudos do projeto; caixas KB-02 e KB-04 medidas nas da Denso; tempos provisórios. <a href="/">Portal</a></footer>
+      Grid E-parts · Denso (DNAZ): armazém vertical LOGIMAT para os carretéis SMD, com duas aberturas (abastecimento pelo lado do armazém, retirada pelo lado da linha), caixas KB-02 e KB-04 nas bandejas, bipagem de cada carretel na entrada e na saída, 4 câmeras fixas (2 por abertura, cruzadas, a 1,5 m das paredes laterais, lente ZLKC 8 mm) conferindo a mão do operador contra a posição bipada e integração WMS → Gateway → WAMAS → Grid E-parts (FIFO, aging, curva ABC). Medidas da máquina, da abertura e da câmera dos estudos do projeto; caixas KB-02 e KB-04 medidas nas da Denso; tempos provisórios. <a href="/">Portal</a></footer>
   </aside>
 </div>
 <script type="module" src="/src/projects/grid-eparts/main.ts"></script>
