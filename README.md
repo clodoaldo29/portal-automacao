@@ -169,14 +169,12 @@ ganha cartão e área vazia, depois dos que têm projetos. Um cliente que aparec
 Quando os rótulos "UPH", "Robôs", "Produtos" e "Estações" não servirem, `metricLabels` troca o rótulo de cada
 métrica. Exemplo: `"metricLabels": { "uph": "Capacidade" }`.
 
-## Arquivo para o cliente (Grid E-parts)
+## Arquivo para o cliente (desativado)
 
-`npm run export:grid` gera `export/out/grid-eparts-denso.html`: a simulação do Grid E-parts num arquivo único
-(≈ 3 MB) que abre com dois cliques, sem internet e sem o portal. O código, o three.js, os estilos, a fonte Barlow Semi
-Condensed (licença OFL), o HDRI e os logos da Denso e da Conecthus ficam dentro do arquivo. A descrição do rodapé é
-neutra e não há link para o portal. Os arquivos do exportador ficam em `export/grid-eparts/` e o script em
-`scripts/export-grid-eparts.mjs`. Gere de novo sempre que a simulação mudar. Para salvar em outro lugar:
-`npm run export:grid -- <arquivo>`.
+O compartilhamento com clientes é pelo link do portal, com login e acesso por projeto. O exportador do Grid E-parts
+em arquivo HTML único (`scripts/export-grid-eparts.mjs`, arquivos em `export/grid-eparts/`) fica guardado, sem
+comando no `package.json`. Só para um caso excepcional (apresentação sem internet):
+`node scripts/export-grid-eparts.mjs --habilitar [<arquivo>]`.
 
 ## Publicação
 
