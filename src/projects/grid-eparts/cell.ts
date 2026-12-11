@@ -431,27 +431,28 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   }
 
   /**
-   * Field of view of a camera, shown with "Campo de visão": a pyramid from the lens to the corners of the half it
-   * checks, from the centre of the tray to its end, and that half outlined over the boxes. The corners lie inside the
-   * angle of view of the lens (58.5° × 45.5°, datasheet; tested in model); the full frame, with the walls of the bay at
-   * its edges, is on the camera screen (A1…B2).
+   * Field of view of a camera, shown with "Campo de visão": the volume it checks (its half of the boxes, from the box
+   * openings up to the hand over the tallest reels, centre to end of the tray) and the rays from the lens to its outer
+   * edges. All of it lies inside the angle of view of the lens (58.5° × 45.5°, datasheet; tested in model); the full
+   * frame, with the walls of the bay at its edges, is on the camera screen (A1…B2).
    */
   function fieldOfView(sx: 1 | -1, side: Side) {
     const pose = cameraPose(sx), tz = side * ACCESS_Z;
     const apex = new THREE.Vector3(pose.pos[0], OPEN.y + pose.pos[1], tz + pose.pos[2]);
-    const ends = checkedArea(sx, layout).map(([x, y, z]) => new THREE.Vector3(x, OPEN.y + BASE_T + y, tz + z));
-    const geo = new THREE.BufferGeometry().setFromPoints([apex, ...ends]);
-    geo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1]);
+    // n0 n1: near edge (openings); f0 f1: far end (openings); h0 h1: far end (hand height)
+    const [n0, n1, f0, f1, h0, h1] = checkedArea(sx, layout).map(([x, y, z]) => new THREE.Vector3(x, OPEN.y + BASE_T + y, tz + z));
     const color = CAM_COLOR[sx];
     const mat = (opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-    const faces = new THREE.Mesh(geo, mat(0.08));
-    const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends.flatMap(e => [apex, e])), new THREE.LineBasicMaterial({ color, toneMapped: false }));
-    // the half itself, over the boxes: a light fill and its outline
-    const area = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(ends).setIndex([0, 1, 2, 0, 2, 3]), mat(0.14));
-    const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color, toneMapped: false }));
+    const line = (pts: THREE.Vector3[]) => new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, toneMapped: false }));
+    const mesh = (pts: THREE.Vector3[], idx: number[], o: number) => new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(pts).setIndex(idx), mat(o));
+    // rays from the lens to the silhouette of the volume: the near edge low, the far end high
+    const cone = mesh([apex, n0, n1, h1, h0], [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1], 0.07);
+    const rays = line([apex, n0, apex, n1, apex, h0, apex, h1]);
+    // the checked volume: a wedge from the openings at the centre to the hand height at the end
+    const wedge = mesh([n0, n1, f1, f0, h0, h1], [0, 1, 2, 0, 2, 3, 3, 2, 5, 3, 5, 4, 0, 3, 4, 1, 2, 5, 0, 1, 5, 0, 5, 4], 0.13);
+    const edges = line([n0, n1, n1, f1, f1, f0, f0, n0, f0, h0, f1, h1, h0, h1, n0, h0, n1, h1]);
     const g = new THREE.Group();
-    faces.userData.noShadow = lines.userData.noShadow = area.userData.noShadow = rim.userData.noShadow = true;
-    g.add(faces, lines, area, rim);
+    for (const o of [cone, rays, wedge, edges]) { o.userData.noShadow = true; g.add(o); }
     g.visible = false;
     scene.add(g);
     return g;

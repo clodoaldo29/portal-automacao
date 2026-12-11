@@ -96,13 +96,14 @@ export const LENS = { model: 'ZLKC VM0828MP10', focal: 8, sensor: '2/3″', hfov
 /**
  * Cameras of an opening, crossed as in the test at Denso: the right camera watches the left half of the tray and the
  * left camera the right half, inside the bay, over the centre line of the boxes, looking straight along the tray (no
- * turn, so the rows run straight up the picture), landscape image as on the test. Place and aim chosen for the
- * sharpest image of the half with this lens: the whole half on the image (box openings and the tops of the 13″
- * reels), the boxes as large as possible, and as little as possible of the first column of the other half (about 5 cm
- * of it, at the bottom edge). That is 1.6 m from the side wall (the test had 1.5 m), 790 mm over the product (975 mm
- * over the tray, under the ceiling of the bay; the test had 675 mm) and 36.75° down. See cameraCover.
+ * turn, so the rows run straight up the picture), landscape image as on the test. What a camera must see, for its
+ * whole half: every box opening, the tops of the reels and the operator's hand 100 mm over them (handOver), each at
+ * least 4% inside the edge of the image (mounting tolerance). Place and aim chosen for the sharpest image under that
+ * rule: 1.5 m from the side wall (as in the test), 765 mm over the product (950 mm over the tray, under the ceiling of
+ * the bay; the test had 675 mm) and 32.5° down. About 8 cm of the first box of the other half shows at the bottom edge.
+ * See cameraCover.
  */
-export const CAMERA = { overTray: 0.79, fromWall: 1.6, pitch: 36.75 };
+export const CAMERA = { overTray: 0.765, fromWall: 1.5, pitch: 32.5, handOver: 0.1 };
 /** Camera height over the tray and distance from the centre of the tray, along its width. */
 export const CAM_H = TRAY.product + CAMERA.overTray;
 export const CAM_X = BAY_X - CAMERA.fromWall;
@@ -119,13 +120,15 @@ export type V3 = [number, number, number];
 /** Centre line of the boxes across the tray (z, tray coordinates): KB-02 (4 × 235) and KB-04 (2 × 473) fill the same depth. */
 export const boxesCentreZ = (l: Layout = LAYOUT) => TRAY.d / 2 - 0.004 - (l.rows.small * boxPitch('small').d) / 2;
 /**
- * Area a camera checks, drawn by "Campo de visão": its half of the boxes, from the centre of the tray to the end,
- * across the depth of the boxes, 200 mm over the tray (over the box openings). Corners in tray coordinates, near
- * edge first; they must lie inside the angle of view of the lens (tested).
+ * Volume a camera checks, drawn by "Campo de visão": its half of the boxes, from the centre of the tray to its end,
+ * across the depth of the boxes, from the box openings up to the hand over the tallest reels. Its outer points, tray
+ * coordinates: near edge at the opening height, far end at the opening height, far end at the hand height (each pair
+ * front and back); they lie inside the angle of view of the lens (tested).
  */
 export function checkedArea(sx: 1 | -1, l: Layout = LAYOUT): V3[] {
-  const half = (l.cols.small * boxPitch('small').w) / 2, zc = boxesCentreZ(l), hz = (l.rows.small * boxPitch('small').d) / 2, y = 0.2;
-  return [[0, -1], [-sx * half, -1], [-sx * half, 1], [0, 1]].map(([x, s]) => [x, y, zc + s * hz] as V3);
+  const half = (l.cols.small * boxPitch('small').w) / 2, zc = boxesCentreZ(l), hz = (l.rows.small * boxPitch('small').d) / 2;
+  const low = BOX.small.h, high = REEL.large.d + CAMERA.handOver, end = -sx * half;
+  return ([[0, low], [end, low], [end, high]] as const).flatMap(([x, y]) => [[x, y, zc - hz], [x, y, zc + hz]] as V3[]);
 }
 /** Camera that watches a box at x (tray coordinates): the one on the other side of the centre (+1: the camera at +x). */
 export const cameraFor = (x: number): 1 | -1 => (x < 0 ? 1 : -1);
@@ -158,12 +161,13 @@ const inside = (p: [number, number] | null) => !!p && Math.abs(p[0]) <= 1 && Mat
 /**
  * How the cameras of an opening see the boxes of a tray: each box is watched by the camera across the centre. center:
  * the middle of the box opening is on the image (where the hand goes in); full: the whole opening is; reels: the tops
- * of the reels standing in it are too (the reel axis runs along x, so its top is a line over the middle of the box).
+ * of the reels standing in it are too (the reel axis runs along x, so its top is a line over the middle of the box);
+ * hands: the hand 100 mm over those reels is too.
  * margin: how far the farthest of those points is from the edge of the image (share of the half image). other: share
  * of the opening of the first box of the other half that shows on the image.
  */
 export function cameraCover(l: Layout, k: Kind) {
-  let boxes = 0, full = 0, center = 0, reels = 0, worst = 0;
+  let boxes = 0, full = 0, center = 0, reels = 0, hands = 0, worst = 0;
   const edge = (q: V3, cam: CameraPose) => { const p = project(cam, q); const e = p ? Math.max(Math.abs(p[0]), Math.abs(p[1])) : 9; worst = Math.max(worst, e); return e <= 1; };
   for (let c = 0; c < l.cols[k]; c++) for (let r = 0; r < l.rows[k]; r++) {
     const b = boxXZ(l, k, c, r), cam = cameraPose(cameraFor(b.x)), h = BOX[k].h, w = BOX[k].w / 2;
@@ -172,6 +176,7 @@ export function cameraCover(l: Layout, k: Kind) {
     const corners: V3[] = [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, e]) => [b.x + a * w, h, b.z + (e * BOX[k].d) / 2]);
     if (corners.map(q => edge(q, cam)).every(Boolean)) full++;
     if ([-1, 1].map(a => edge([b.x + a * w, REEL[k].d, b.z], cam)).every(Boolean)) reels++;
+    if ([-1, 1].map(a => edge([b.x + a * w, REEL[k].d + CAMERA.handOver, b.z], cam)).every(Boolean)) hands++;
   }
   // the first column of the other half (box 8 counting from the end): how much of its opening shows, from the centre out
   let other = 0;
@@ -181,7 +186,7 @@ export function cameraCover(l: Layout, k: Kind) {
       if (inside(project(cam, [b.x - w / 2 + s * w, BOX[k].h, b.z + (e * BOX[k].d) / 2]))) other = Math.max(other, s);
     }
   }
-  return { boxes, full, center, reels, margin: 1 - worst, other };
+  return { boxes, full, center, reels, hands, margin: 1 - worst, other };
 }
 /** Height one stored tray takes: 7″ reels standing (185 mm product height), 13″/15″ reels standing. */
 export const PITCH: Record<Kind, number> = { small: 0.19, large: 0.4 };

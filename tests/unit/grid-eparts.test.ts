@@ -37,7 +37,7 @@ describe('Grid E-parts · trays, boxes and positions', () => {
 });
 
 describe('Grid E-parts · cameras (ZLKC VM0828MP10, crossed, as in the test at Denso)', () => {
-  it('stand 1.6 m from the inner side walls and cross: the right camera watches the left half', () => {
+  it('stand 1.5 m from the inner side walls and cross: the right camera watches the left half', () => {
     expect(BAY_X - CAM_X).toBeCloseTo(CAMERA.fromWall, 6);
     expect(cameraFor(-1)).toBe(1);
     expect(cameraFor(1)).toBe(-1);
@@ -45,18 +45,19 @@ describe('Grid E-parts · cameras (ZLKC VM0828MP10, crossed, as in the test at D
     for (const sx of [1, -1] as const) { const p = cameraPose(sx); expect(Math.sign(p.dir[0])).toBe(-sx); expect(p.dir[1]).toBeLessThan(0); expect(p.dir[2]).toBe(0); }
   });
 
-  it('see the whole of their half (box openings and reel tops, within the image) and only a strip of the other half', () => {
+  it('see the whole of their half (box openings, reel tops and the hand over them, 4% inside the image) and only a strip of the other half', () => {
     for (const k of ['small', 'large'] as const) {
       const c = cameraCover(LAYOUT, k);
       expect(c.boxes).toBe(boxesPerTray(LAYOUT, k));
       expect(c.full).toBe(c.boxes);
       expect(c.reels).toBe(c.boxes);
-      expect(c.margin).toBeGreaterThan(0.01);
-      expect(c.other).toBeLessThanOrEqual(0.25); // only a strip of the first box of the other half (box 8)
+      expect(c.hands).toBe(c.boxes);
+      expect(c.margin).toBeGreaterThanOrEqual(0.04); // mounting tolerance
+      expect(c.other).toBeLessThanOrEqual(0.35); // only a strip of the first box of the other half (box 8)
     }
   });
 
-  it('the area drawn by "Campo de visão" (centre to end of the half) lies inside the angle of view of the lens', () => {
+  it('the volume drawn by "Campo de visão" (centre to end of the half, openings to hand height) lies inside the angle of view of the lens', () => {
     for (const sx of [1, -1] as const) for (const q of checkedArea(sx)) {
       const p = project(cameraPose(sx), q)!;
       expect(Math.abs(p[0])).toBeLessThanOrEqual(1);
