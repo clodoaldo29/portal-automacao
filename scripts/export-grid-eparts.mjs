@@ -2,13 +2,20 @@
 // Tudo vai dentro do arquivo: código, three.js, estilos, fonte, iluminação (HDRI), ícone e os logos da Denso e da
 // Conecthus. O arquivo abre com dois cliques, sem internet e sem o portal.
 //
-// Uso: npm run export:grid [-- <arquivo de saída>]
+// DESATIVADO: o cliente acessa pelo link do portal (login e acesso por projeto). Só roda com --habilitar.
+// Uso: node scripts/export-grid-eparts.mjs --habilitar [<arquivo de saída>]
 // Padrão: export/out/grid-eparts-denso.html (pasta ignorada pelo git).
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+
+if (!process.argv.includes('--habilitar')) {
+  console.error('Exportador desativado: o cliente acessa pelo link do portal. Para um caso excepcional, rode com --habilitar.');
+  process.exit(1);
+}
+process.argv = process.argv.filter(a => a !== '--habilitar');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const kit = join(root, 'export/grid-eparts');
