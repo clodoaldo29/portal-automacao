@@ -14,7 +14,7 @@ import { createPage } from '../../sim/ui/page';
 import { FONT } from '../memory-flow/config';
 import { bar, num } from '../memory-flow/ui/format';
 import { DEFAULT_GRID, HVAC_X, INFRA_X, STEPS, createGridCell, meanAccess, ordersPerHour, type GridParams, type Side } from './cell';
-import { BOX, KINDS, LAYOUT, MACHINE, NEED, REEL, TODAY, TRAY, boxesPerTray, capacity, capacityByWeight, coverage, fullTrayKg, reelsPerTray, reelsWithinPayload } from './model';
+import { BOX, KINDS, LAYOUT, LENS, MACHINE, NEED, REEL, TODAY, TRAY, boxesPerTray, capacity, capacityByWeight, coverage, fullTrayKg, reelsPerTray, reelsWithinPayload } from './model';
 
 const page = createPage({ stage: { shadowFrustum: { left: -7, right: 7, top: 9, bottom: -3, near: 1, far: 70 } }, font: FONT, labelScale: 1.05, labelNear: 1.6 });
 const { stage } = page;
@@ -63,6 +63,73 @@ let cut = false;
 cell.setCutaway(cut);
 const cutBtn = $('b-cut');
 cutBtn.onclick = () => { cut = !cut; cell.setCutaway(cut); cutBtn.setAttribute('aria-pressed', String(cut)); };
+
+// ---------- cameras: field of view and the camera screen (as on the CV-X of the test) ----------
+let fov = false;
+const fovBtn = $('b-fov');
+fovBtn.onclick = () => { fov = !fov; cell.setCameraFields(fov); fovBtn.setAttribute('aria-pressed', String(fov)); };
+const pipCam = new THREE.PerspectiveCamera(LENS.vfov, Math.tan((LENS.hfov * Math.PI) / 360) / Math.tan((LENS.vfov * Math.PI) / 360), 0.03, 20);
+const pipEl = $('pip'), pipCap = $('pip-cap'), roiBox = $('pip-box'), stageEl = $('stage');
+const PIP = { x: 12, y: 12, w: 0, h: 0 };
+/**
+ * Cameras A1, A2 (side A, warehouse) and B1, B2 (side B, line): 1 on the left and 2 on the right of whoever faces the
+ * machine on that side. A button shows that camera's screen; the same button again closes it.
+ */
+const CAMERAS = (['a1', 'a2', 'b1', 'b2'] as const).map(id => {
+  const side: Side = id[0] === 'a' ? 1 : -1, left = id[1] === '1';
+  // facing the machine, the operator's right is +x on side A and -x on side B
+  return { id, name: id.toUpperCase(), side, sx: ((left ? -1 : 1) * side) as 1 | -1, half: left ? 'direita' : 'esquerda', b: $(`b-cam-${id}`) };
+});
+let pip: (typeof CAMERAS)[number] | null = null, inPip = false;
+const showPip = (c: typeof pip) => {
+  pip = c;
+  pipEl.hidden = !c;
+  CAMERAS.forEach(k => k.b.setAttribute('aria-pressed', String(k === c)));
+  if (c) pipCap.textContent = `Câmera ${c.name} · lado ${c.side > 0 ? 'A (armazém)' : 'B (linha)'} · confere a metade ${c.half} · ZLKC 8 mm`;
+};
+CAMERAS.forEach(c => { c.b.onclick = () => showPip(pip === c ? null : c); });
+const sizeV = new THREE.Vector2();
+/** After the main view: the camera image in the lower left corner of the same canvas (not on the PNG shots). */
+stage.scene.onAfterRender = (r, _s, c) => {
+  if (!pip || inPip || c !== stage.camera || r.getRenderTarget()) return;
+  const cv = r.domElement, pr = r.getPixelRatio();
+  if (Math.abs(cv.width - Math.round(cv.clientWidth * pr)) > 2) return; // a PNG shot renders at its own size
+  const w = stageEl.clientWidth < 700 ? 176 : 336, h = Math.round(w / pipCam.aspect);
+  if (w !== PIP.w) {
+    PIP.w = w; PIP.h = h;
+    pipEl.style.width = `${w}px`; pipEl.style.height = `${h}px`;
+  }
+  inPip = true;
+  const cam = cell.camera(pip.side, pip.sx);
+  pipCam.position.copy(cam.pos);
+  pipCam.up.copy(cam.up);
+  pipCam.lookAt(cam.target);
+  pipCam.updateMatrixWorld();
+  const labelsOn = page.labels.visible, mirror = stage.mirror.visible;
+  if (labelsOn) page.labels.setVisible(false);
+  stage.mirror.visible = false;
+  if (fov) cell.setCameraFields(false); // the real camera does not see the drawn fields
+  // the main pass may end on a transparent material with depth writes off: the clear would then keep its depth
+  r.state.buffers.depth.setMask(true);
+  r.state.buffers.color.setMask(true);
+  r.setScissorTest(true);
+  r.setScissor(PIP.x, PIP.y, w, h);
+  r.setViewport(PIP.x, PIP.y, w, h);
+  r.render(stage.scene, pipCam);
+  r.setScissorTest(false);
+  r.getSize(sizeV);
+  r.setViewport(0, 0, sizeV.x, sizeV.y);
+  if (labelsOn) page.labels.setVisible(true);
+  stage.mirror.visible = mirror;
+  if (fov) cell.setCameraFields(true);
+  inPip = false;
+  // the region the camera checks: the opening of the box of the order, red while it looks for the hand, green when it matches
+  const ndc = cam.roi ? cam.roi.corners.map(p => p.clone().project(pipCam)) : [];
+  if (cam.roi && ndc.every(p => p.z < 1)) {
+    roiBox.setAttribute('points', ndc.map(p => `${(((p.x + 1) / 2) * w).toFixed(1)},${(((1 - p.y) / 2) * h).toFixed(1)}`).join(' '));
+    roiBox.setAttribute('stroke', `#${cam.roi.color.toString(16).padStart(6, '0')}`);
+  } else roiBox.removeAttribute('points');
+};
 
 // ---------- panel ----------
 const n0 = (x: number) => num(x, 0);
@@ -123,7 +190,7 @@ const LABELS: LabelDef[] = [
   { lines: ['Elevador e extrator'], x: 2.0, y: 4.6, z: 0 },
   { lines: ['Abastecimento · lado do armazém'], x: -1.0, y: 0.5, z: FZ + 0.25 },
   { lines: ['Retirada · lado da linha SMD'], x: 1.0, y: 0.5, z: -FZ - 0.25 },
-  { lines: ['Visão: 2 câmeras por abertura'], x: -1.0, y: 2.45, z: FZ + 0.2 },
+  { lines: ['Visão: 2 câmeras cruzadas por abertura'], x: -1.0, y: 2.45, z: FZ + 0.2 },
   { lines: ['Painel Grid E-parts'], x: -3.9, y: 2.15, z: FZ + 1.15 },
   { lines: ['Nobreak 30 kVA · baterias · transformador'], x: INFRA_X, y: 1.65, z: 0.2 },
   { lines: ['Painel elétrico · CLP e visão'], x: INFRA_X, y: 2.2, z: -1.8 },

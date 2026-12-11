@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // Grid E-parts reference: 30 simulated minutes, default (provisional) parameters, no wrong picks.
 // When the cycle or its defaults change on purpose, re-measure and update in the same commit.
-const REFERENCE = { minutes: 30, orders: 50, reels: 94, scans: 96, checks: 96, ng: 0 };
+const REFERENCE = { minutes: 30, orders: 49, reels: 85, scans: 85, checks: 85, ng: 0 };
 
 type Cell = { step: (dt: number) => void };
 const run = (page: import('@playwright/test').Page, seconds: number) =>
@@ -31,6 +31,19 @@ test.describe('Grid E-parts · armazém vertical', () => {
     await expect(page.locator('#b-trays-ambas')).toHaveAttribute('aria-pressed', 'false');
     await page.click('#b-trays-ambas');
     await expect(page.locator('#log li').first()).toBeVisible();
+    // vision cameras: field of view; A1, A2, B1, B2 open the screen of that camera, the same button closes it
+    await page.click('#b-fov');
+    await expect(page.locator('#b-fov')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#pip')).toBeHidden();
+    for (const c of ['a1', 'a2', 'b1', 'b2']) {
+      await page.click(`#b-cam-${c}`);
+      await expect(page.locator('#pip')).toBeVisible();
+      await expect(page.locator('#pip-cap')).toContainText(`Câmera ${c.toUpperCase()}`);
+      await expect(page.locator('#b-cam-a1')).toHaveAttribute('aria-pressed', String(c === 'a1'));
+    }
+    await page.click('#b-cam-b2');
+    await expect(page.locator('#pip')).toBeHidden();
+    await page.click('#b-fov');
     if (process.env.MF_SHOTS) await page.screenshot({ path: `${process.env.MF_SHOTS}/grid-eparts.png` });
     expect(errors).toEqual([]);
   });
