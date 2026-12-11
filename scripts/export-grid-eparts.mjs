@@ -26,11 +26,12 @@ const FOOTER = `<footer>Arraste para girar · role para zoom · botão direito m
 const fonts = [500, 600, 700].map(w => `@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal;
   font-weight: ${w}; font-display: swap; src: url(${dataUri(join(kit, `barlow-semi-condensed-${w}.woff2`), 'font/woff2')}) format('woff2'); }`).join('\n');
 
-// Logos num selo branco no cabeçalho. A marca da Conecthus vem de um cartão 300 × 300 com moldura: o recorte mostra só
+// Logos num selo branco no canto inferior direito da cena. A marca da Conecthus vem de um cartão 300 × 300 com moldura: o recorte mostra só
 // a faixa do logo (x 16–284, y 121–176 no original, medida pelos pixels).
 const conecthus = dataUri(join(kit, 'conecthus.jpg'), 'image/jpeg');
 const brandCss = `
-  .brands { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 8px; padding: 6px 12px; flex: none; }
+  .brands { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.94);
+    border-radius: 8px; padding: 6px 12px; box-shadow: 0 2px 8px rgba(15,24,36,.18); pointer-events: none; }
   .brands .denso { height: 18px; width: auto; display: block; }
   .brands .sep { width: 1px; height: 24px; background: #d5dbe2; }
   .brands .conecthus { width: 132px; height: 27px; background: url(${conecthus}) no-repeat; background-size: 147.3px 147.3px;
@@ -57,9 +58,10 @@ const clientPage = {
     html = html.replace(/<link rel="preconnect"[^>]*>\s*/, '').replace(/<link rel="stylesheet" href="https:\/\/fonts[^>]*>\s*/, '');
     html = html.replace(/<link rel="icon"[^>]*>/, `<link rel="icon" type="image/svg+xml" href="${dataUri(join(root, 'public/favicon.svg'), 'image/svg+xml')}">`);
     html = html.replace('<meta name="robots" content="noindex, nofollow">\n', '');
-    html = replaceOnce(html, '<style>', `<style>\n${fonts}\n${brandCss}`, 'o <style> da página');
+    html = replaceOnce(html, '</head>', `<style>\n${fonts}\n${brandCss}\n</style>\n</head>`, 'o fim do <head>');
     html = html.replace(/<footer>[\s\S]*?<\/footer>/, FOOTER);
-    html = replaceOnce(html, '</p>\n    </div>\n    <div class="dock"', `</p>\n      ${brands}\n    </div>\n    <div class="dock"`, 'a plaqueta do cabeçalho');
+    // logos as a badge in the lower right corner of the scene: the header keeps title and buttons on one line
+    html = replaceOnce(html, '<div id="stage">\n', `<div id="stage">\n    ${brands}\n`, 'a área da cena');
     return html;
   },
 };
