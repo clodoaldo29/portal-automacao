@@ -7,3 +7,4 @@ Thumbs.db
 desktop.ini
 .DS_Store
 export/out/
+.dev.vars

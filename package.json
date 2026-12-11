@@ -15,7 +15,10 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "export:grid": "node scripts/export-grid-eparts.mjs",
-    "check": "npm run typecheck && npm run test && npm run build && npm run test:e2e"
+    "check": "npm run typecheck && npm run test && npm run build && npm run test:e2e && npm run test:acesso",
+    "test:acesso": "playwright test -c playwright.acesso.config.ts",
+    "dev:acesso": "npm run build && wrangler d1 migrations apply portal-automacao-acesso --local && wrangler dev --local --port 8787",
+    "admin:inicial": "node scripts/admin-inicial.mjs"
   },
   "dependencies": {
     "three": "0.128.0"
