@@ -30,7 +30,7 @@ function d1(sql) {
   writeFileSync(file, sql);
   // wrangler's own script run by node: no shell in between
   const wrangler = join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', 'wrangler', 'bin', 'wrangler.js');
-  const r = spawnSync(process.execPath, [wrangler, 'd1', 'execute', 'portal-acesso', local ? '--local' : '--remote', '--file', file, '--json'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [wrangler, 'd1', 'execute', 'portal-automacao-acesso', local ? '--local' : '--remote', '--file', file, '--json'], { encoding: 'utf8' });
   if (r.status !== 0) { console.error(r.stdout, r.stderr); throw new Error('wrangler d1 execute falhou'); }
   return JSON.parse(r.stdout);
 }

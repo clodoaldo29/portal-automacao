@@ -1,6 +1,6 @@
 {
   // Vite builds the site into dist/; the Worker (worker/index.ts) runs before every file is served and checks the
-  // login and the projects released to each person (database D1 portal-acesso, tables in migrations/).
+  // login and the projects released to each person (database D1 portal-automacao-acesso, tables in migrations/).
   "name": "portal-automacao",
   "main": "worker/index.ts",
   "compatibility_date": "2025-09-01",
@@ -17,7 +17,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "portal-acesso",
+      "database_name": "portal-automacao-acesso",
       "database_id": "60c0d5a2-bcad-4f67-9d35-ff3dec895fff",
       "migrations_dir": "migrations"
     }

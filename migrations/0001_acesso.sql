@@ -1,5 +1,5 @@
 -- Portal access: who may enter and which projects each person sees.
--- Applied with: npx wrangler d1 migrations apply portal-acesso --remote   (--local for the local copy)
+-- Applied with: npx wrangler d1 migrations apply portal-automacao-acesso --remote   (--local for the local copy)
 
 -- status: convidado (link sent, not activated yet), pendente (asked for access, waiting for the admin),
 --         ativo, bloqueado, recusado (request turned down)

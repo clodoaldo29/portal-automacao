@@ -177,7 +177,7 @@ métrica. Exemplo: `"metricLabels": { "uph": "Capacidade" }`.
 
 Todo pedido passa pelo Worker antes de qualquer arquivo. Sem sessão, só abrem as telas de entrada (`/entrar`). Com
 sessão, cada pessoa vê só os projetos liberados para ela: página, capa e as listas `projetos.json`/`clientes.json`
-filtradas. O administrador vê tudo e cuida dos acessos em `/admin/`. Os dados ficam no D1 `portal-acesso`
+filtradas. O administrador vê tudo e cuida dos acessos em `/admin/`. Os dados ficam no D1 `portal-automacao-acesso`
 (tabelas em `migrations/`).
 
 - **Cadastro pelo admin:** dados completos, ou só o e-mail. Nos dois casos o painel gera um link de ativação (uso
@@ -195,7 +195,7 @@ filtradas. O administrador vê tudo e cuida dos acessos em `/admin/`. Os dados f
 
 Primeira publicação:
 1. `npx wrangler secret put SESSION_KEY` (valor aleatório; trocá-lo invalida todas as senhas).
-2. `npx wrangler d1 migrations apply portal-acesso --remote`.
+2. `npx wrangler d1 migrations apply portal-automacao-acesso --remote`.
 3. `npm run admin:inicial -- <email> [<email>] --site https://<endereço>`: cria os administradores e mostra o link
    de ativação de cada um.
 

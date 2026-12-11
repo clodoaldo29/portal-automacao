@@ -10,7 +10,7 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: 'http://localhost:8787', channel: 'chrome', headless: true, viewport: { width: 1280, height: 860 } },
   webServer: {
-    command: 'npx wrangler d1 migrations apply portal-acesso --local && npx wrangler dev --local --port 8787',
+    command: 'npx wrangler d1 migrations apply portal-automacao-acesso --local && npx wrangler dev --local --port 8787',
     url: 'http://localhost:8787/entrar',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
