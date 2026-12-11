@@ -20,13 +20,12 @@ import { at, box, canvasTex, cyl, glow, mk, shadowify, std } from '../../sim/kit
 import type { Materials } from '../../sim/materials';
 import { mergeStatic } from '../../sim/merge';
 import { clamp, ease } from '../../sim/math';
-import { ACCESS_Z, BOX, BOX_COLOR, CAMERA, COL_Z, LAYOUT, MACHINE, OPEN, REEL, TRAY, ZONES, allocateSlots, boxesPerTray, liftTime, type Kind, type Layout } from './model';
+import { ACCESS_Z, BAY_X, BOX, BOX_COLOR, CAM_H, CAM_X, CAM_Z, COL_Z, LAYOUT, LENS, MACHINE, OPEN, REEL, TRAY, ZONES, allocateSlots, boxPitch, boxXZ as trayBoxXZ, boxesPerTray, cameraFor, cameraPose, liftTime, type Kind, type Layout } from './model';
 
 // ---------- layout ----------
 const HW = MACHINE.w / 2, HD = MACHINE.d / 2;
 const BASE_T = 0.012;
 const WIN_W = 4.2;
-/** Operator line in front of each opening; two fixed cameras per opening under the housing, each over one half of the tray. */
 /** Roller door of the access bay: time to open or close (s). PROVISIONAL. */
 const DOOR_S = 0.8;
 /** Height of the QR label on the reel face, as a share of the diameter. */
@@ -35,7 +34,10 @@ const QR_Y = 0.3;
 /** Step towards the opening and the deepest lean: the torso then stays clear of the sill and its light bar. */
 const STEP_IN = 0.1, MAX_LEAN = 0.6;
 const HIP = 0.85, SHOULDER_Y = 0.55, ARM = { l1: 0.31, l2: 0.3 }, CART = { x: 0.8, z: 0, slot: 0.1 };
-const OP_D = HD + 0.42, CAM = { y: OPEN.y + TRAY.product + CAMERA.overTray, z: COL_Z + 0.25, tilt: (20 * Math.PI) / 180, x: [-TRAY.w / 4, TRAY.w / 4] };
+/** Operator line in front of each opening; two fixed cameras per opening inside the bay, crossed (see CAMERA in model.ts). */
+const OP_D = HD + 0.42, CAM = { y: OPEN.y + CAM_H, z: CAM_Z };
+/** Colours of the two cameras of an opening (field of view): the one at -x and the one at +x. */
+const CAM_COLOR: Record<1 | -1, number> = { [-1]: 0xf59e0b, 1: 0x38bdf8 } as Record<1 | -1, number>;
 /** Infrastructure row (control panel, UPS, batteries, transformer) and the air conditioning, right of the machine. */
 export const INFRA_X = HW + 1.4, HVAC_X = HW + 3.0;
 
@@ -242,7 +244,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   const bayMat = std(0xe4e1d8, 0.05, 0.7), doorMat = std(0xc3c8ce, 0.5, 0.45);
   const inner = new THREE.Group();
   machine.add(inner);
-  const BAY = { x: TRAY.w / 2 + 0.11, z1: HD - 0.02, z0: ACCESS_Z - TRAY.d / 2 - 0.025, y0: OPEN.y - 0.035, y1: OPEN.y1 + 0.005 };
+  const BAY = { x: BAY_X, z1: HD - 0.02, z0: ACCESS_Z - TRAY.d / 2 - 0.025, y0: OPEN.y - 0.035, y1: OPEN.y1 + 0.005 };
   const doors = {} as Record<Side, THREE.Mesh>;
   for (const s of [1, -1] as Side[]) {
     const zc = s * (BAY.z0 + BAY.z1) / 2, dz = BAY.z1 - BAY.z0;
@@ -269,11 +271,8 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   const oneReel = [sideMat(1), reelFace, reelFace];
   /** Box pitch on the tray (the boxes themselves are BOX[k].w × BOX[k].d). */
   /** Box pitch: the boxes stand side by side (1 mm apart), centred along the width and pushed to the front (+z) edge, the spare depth at the back. */
-  const boxW = (k: Kind) => BOX[k].w + 0.001, boxD = (k: Kind) => BOX[k].d + 0.001;
-  const boxXZ = (k: Kind, c: number, r: number) => ({
-    x: -layout.cols[k] * boxW(k) / 2 + (c + 0.5) * boxW(k),
-    z: TRAY.d / 2 - 0.004 - layout.rows[k] * boxD(k) + (r + 0.5) * boxD(k),
-  });
+  const boxW = (k: Kind) => boxPitch(k).w, boxD = (k: Kind) => boxPitch(k).d;
+  const boxXZ = (k: Kind, c: number, r: number) => trayBoxXZ(layout, k, c, r);
   const reelD = { small: REEL.small.d, large: REEL.large.d };
   /** Space one reel takes along the box (the row of a full box fills it). */
   const reelT = { small: (BOX.small.w - 0.024) / layout.perBox.small, large: (BOX.large.w - 0.024) / layout.perBox.large };
@@ -426,9 +425,42 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     state: 'new' | 'waiting' | 'working' | 'done'; order: Order | null; tray: Tray | null; callT: number;
     op: THREE.Group; upper: THREE.Group; head: THREE.Mesh; torso: THREE.Mesh; legs: THREE.Mesh[]; left: Arm; right: Arm; body: Body;
     cart: THREE.Group; opX: number; scanner: THREE.Mesh; beam: THREE.Mesh; focus: THREE.Vector3;
-    hand: Record<Kind, THREE.Mesh>; cams: THREE.Group[]; cone: THREE.Mesh; coneMat: THREE.MeshBasicMaterial;
+    hand: Record<Kind, THREE.Mesh>; cams: THREE.Group[]; fields: THREE.Object3D[]; cone: THREE.Mesh; coneMat: THREE.MeshBasicMaterial;
     mark: THREE.Mesh; markMat: THREE.MeshBasicMaterial; led: THREE.Mesh; ledMat: THREE.MeshBasicMaterial; ledGlow: THREE.Sprite;
     term: ReturnType<typeof screen>; andon: Andon;
+  }
+
+  /**
+   * Field of view of a camera (lens angles of the datasheet): a pyramid from the lens to the tray, cut at the side wall
+   * of the bay. Shown with "Campo das câmeras".
+   */
+  function fieldOfView(sx: 1 | -1, side: Side) {
+    const pose = cameraPose(sx, side), tz = side * ACCESS_Z;
+    const th = Math.tan((LENS.hfov * Math.PI) / 360), tv = Math.tan((LENS.vfov * Math.PI) / 360);
+    const apex = new THREE.Vector3(pose.pos[0], OPEN.y + pose.pos[1], tz + pose.pos[2]);
+    const dir = new THREE.Vector3(...pose.dir), right = new THREE.Vector3(...pose.right), up = new THREE.Vector3(...pose.up);
+    const ends = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+      const ray = dir.clone().addScaledVector(right, a * th).addScaledVector(up, b * tv);
+      let s = ray.y < 0 ? (OPEN.y + BASE_T - apex.y) / ray.y : 5; // down to the tray
+      const wall = -sx * BAY.x; // the side wall the camera looks at
+      if (ray.x * -sx > 0) s = Math.min(s, (wall - apex.x) / ray.x);
+      // the face of the machine (the opening) in front, the roller door at the back of the bay
+      if (ray.z * side > 0) s = Math.min(s, (side * HD - apex.z) / ray.z);
+      else if (ray.z * side < 0) s = Math.min(s, (side * BAY.z0 - apex.z) / ray.z);
+      return apex.clone().addScaledVector(ray, s);
+    });
+    const pts = [apex, ...ends];
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    geo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1]);
+    const color = CAM_COLOR[sx];
+    const g = new THREE.Group();
+    const faces = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([1, 2, 3, 4].flatMap(i => [apex, ends[i - 1], ends[i - 1], ends[i % 4]])), new THREE.LineBasicMaterial({ color, toneMapped: false }));
+    faces.userData.noShadow = lines.userData.noShadow = true;
+    g.add(faces, lines);
+    g.visible = false;
+    scene.add(g);
+    return g;
   }
 
   function buildStation(side: Side): Station {
@@ -441,19 +473,25 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     ledGlow.position.set(0, OPEN.y0 + 0.04, z + side * 0.09);
     machine.add(led, ledGlow);
     led.visible = ledGlow.visible = false;
-    // two fixed cameras under the housing, 675 mm over the tray, tilted 20° inwards, one over each half of the tray
+    // two fixed cameras inside the bay, 1.5 m from the side walls and crossed: each one watches the other half
     const mountY = OPEN.y1 - 0.025; // plate screwed under the ceiling of the access bay
-    const cams = CAM.x.map(x => {
+    const fields: THREE.Object3D[] = [];
+    const cams = ([-1, 1] as const).map(sx => {
+      const pose = cameraPose(sx, side);
       const cam = new THREE.Group();
       cam.add(at(box(0.12, 0.04, 0.1, M.dark), 0, mountY, 0));
       cam.add(at(box(0.03, mountY - 0.02 - CAM.y, 0.03, M.alu), 0, (mountY - 0.02 + CAM.y) / 2, 0));
-      const body = at(box(0.07, 0.07, 0.11, camBody), 0, CAM.y, 0);
-      body.rotation.x = -side * CAM.tilt;
-      body.add(at(cyl(0.022, 0.022, 0.04, lensMat, 16), 0, -0.05, 0));
+      // body and lens along +z, turned to the aim of the camera
+      const body = new THREE.Group();
+      body.position.set(0, CAM.y, 0);
+      body.add(box(0.07, 0.07, 0.11, camBody));
+      body.add(at(cyl(0.02, 0.02, 0.04, lensMat, 16), 0, 0, 0.075).rotateX(Math.PI / 2));
+      body.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(...pose.dir), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
       cam.add(body);
-      cam.position.set(x, 0, side * CAM.z);
+      cam.position.set(sx * CAM_X, 0, side * CAM.z);
       shadowify(cam);
       machine.add(cam);
+      fields.push(fieldOfView(sx, side));
       return cam;
     });
     const coneMat = new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
@@ -554,7 +592,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     }
     return {
       side, type: side > 0 ? 'abastecimento' : 'retirada', run: runner(), state: 'new', order: null, tray: null, callT: 0,
-      op, upper, head, torso, legs, left, right, body: { turn: 0, lean: 0, stepIn: 0 }, cart, opX: 0, focus: new THREE.Vector3(0, OPEN.y + 0.1, side * ACCESS_Z), scanner, beam, hand, cams, cone, coneMat, mark, markMat, led, ledMat, ledGlow, term, andon,
+      op, upper, head, torso, legs, left, right, body: { turn: 0, lean: 0, stepIn: 0 }, cart, opX: 0, focus: new THREE.Vector3(0, OPEN.y + 0.1, side * ACCESS_Z), scanner, beam, hand, cams, fields, cone, coneMat, mark, markMat, led, ledMat, ledGlow, term, andon,
     };
   }
   const stations: Record<Side, Station> = { 1: buildStation(1), [-1]: buildStation(-1) } as Record<Side, Station>;
@@ -649,9 +687,9 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     st.ledGlow.material.color.setHex(color);
     st.led.visible = st.ledGlow.visible = true;
   }
-  /** View of the camera that covers that half of the tray, on the operator's hand. */
+  /** View of the camera that watches that half of the tray (the one across the centre), on the operator's hand. */
   function showCone(st: Station, to: THREE.Vector3, r: number, color: number) {
-    const from = new THREE.Vector3(CAM.x[to.x < 0 ? 0 : 1], CAM.y - 0.05, st.side * CAM.z);
+    const from = new THREE.Vector3(cameraFor(to.x) * CAM_X, CAM.y, st.side * CAM.z);
     const d = from.distanceTo(to);
     st.cone.scale.set(r, d, r);
     st.cone.position.copy(from).add(to).multiplyScalar(0.5);
@@ -964,6 +1002,8 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     }
   }
 
+  /** Camera shown on the camera screen of each side (it follows the box of the order). */
+  const camPick: Record<Side, 1 | -1> = { 1: 1, [-1]: 1 } as Record<Side, 1 | -1>;
   return {
     params, trays, andons, log, machine, stations, hoods,
     get stats() { return stats; },
@@ -979,6 +1019,25 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
       return { pos, target: st.focus.clone() };
     },
     resetStats() { stats = newStats(); },
+    /** Field of view of the cameras (both openings). */
+    setCameraFields(on: boolean) { for (const st of ST) st.fields.forEach(f => { f.visible = on; }); },
+    /**
+     * Camera of a side that watches the box of the current order (the last one when there is none): where it is and
+     * where it looks (world), which one it is, and the box opening on its image (the region it checks) with its colour.
+     */
+    camera(side: Side) {
+      const st = stations[side], t = st.tray, o = st.order;
+      if (t && o) camPick[side] = cameraFor(boxPos(t.kind, o.box).x);
+      const sx = camPick[side], pose = cameraPose(sx, side), tz = side * ACCESS_Z;
+      // the image starts at the front of the lens (the body and lens would fill it)
+      const dir = new THREE.Vector3(...pose.dir), pos = new THREE.Vector3(pose.pos[0], OPEN.y + pose.pos[1], tz + pose.pos[2]).addScaledVector(dir, 0.1);
+      let roi: { corners: THREE.Vector3[]; color: number } | null = null;
+      if (st.mark.visible && t && o && t.g.position.z * side > 0) {
+        const i = st.mark.position, s = st.mark.scale, y = i.y + s.y / 2;
+        roi = { corners: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector3(i.x + (a * s.x) / 2, y, i.z + (b * s.z) / 2)), color: st.markMat.color.getHex() };
+      }
+      return { sx, pos, target: pos.clone().add(dir), up: new THREE.Vector3(...pose.up), roi };
+    },
     setCutaway(on: boolean) { inner.visible = !on; cutMat.opacity = on ? 0.1 : 1; cutMat.transparent = on; cutMat.depthWrite = !on; cutMat.needsUpdate = true; },
   };
 }
