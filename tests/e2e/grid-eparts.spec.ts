@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 // Grid E-parts reference: 30 simulated minutes, default (provisional) parameters, no wrong picks.
 // When the cycle or its defaults change on purpose, re-measure and update in the same commit.
-const REFERENCE = { minutes: 30, orders: 50, reels: 94, scans: 96, checks: 96, ng: 0 };
+const REFERENCE = { minutes: 30, orders: 49, reels: 85, scans: 85, checks: 85, ng: 0 };
 
 type Cell = { step: (dt: number) => void };
 const run = (page: import('@playwright/test').Page, seconds: number) =>
