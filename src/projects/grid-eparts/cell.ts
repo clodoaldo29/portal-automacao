@@ -20,7 +20,7 @@ import { at, box, canvasTex, cyl, glow, mk, shadowify, std } from '../../sim/kit
 import type { Materials } from '../../sim/materials';
 import { mergeStatic } from '../../sim/merge';
 import { clamp, ease } from '../../sim/math';
-import { ACCESS_Z, BAY_X, BOX, BOX_COLOR, CAM_H, CAM_X, COL_Z, LAYOUT, LENS, MACHINE, OPEN, REEL, TRAY, ZONES, allocateSlots, boxPitch, boxesCentreZ, boxXZ as trayBoxXZ, boxesPerTray, cameraFor, cameraPose, liftTime, type Kind, type Layout } from './model';
+import { ACCESS_Z, BAY_X, BOX, BOX_COLOR, CAM_H, CAM_X, COL_Z, LAYOUT, MACHINE, OPEN, REEL, TRAY, ZONES, allocateSlots, boxPitch, checkedArea, boxXZ as trayBoxXZ, boxesPerTray, cameraFor, cameraPose, liftTime, type Kind, type Layout } from './model';
 
 // ---------- layout ----------
 const HW = MACHINE.w / 2, HD = MACHINE.d / 2;
@@ -431,37 +431,25 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   }
 
   /**
-   * Field of view of a camera (lens angles of the datasheet): a pyramid from the lens to the tray, cut at the side wall
-   * of the bay. Shown with "Campo das câmeras".
+   * Field of view of a camera, shown with "Campo de visão": a pyramid from the lens to the corners of the half it
+   * checks, from the centre of the tray to its end, and that half outlined over the boxes. The corners lie inside the
+   * angle of view of the lens (58.5° × 45.5°, datasheet; tested in model); the full frame, with the walls of the bay at
+   * its edges, is on the camera screen (A1…B2).
    */
   function fieldOfView(sx: 1 | -1, side: Side) {
     const pose = cameraPose(sx), tz = side * ACCESS_Z;
-    const th = Math.tan((LENS.hfov * Math.PI) / 360), tv = Math.tan((LENS.vfov * Math.PI) / 360);
     const apex = new THREE.Vector3(pose.pos[0], OPEN.y + pose.pos[1], tz + pose.pos[2]);
-    const dir = new THREE.Vector3(...pose.dir), right = new THREE.Vector3(...pose.right), up = new THREE.Vector3(...pose.up);
-    const ends = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
-      const ray = dir.clone().addScaledVector(right, a * th).addScaledVector(up, b * tv);
-      let s = ray.y < 0 ? (OPEN.y + BASE_T - apex.y) / ray.y : 5; // down to the tray
-      const wall = -sx * BAY.x; // the side wall the camera looks at
-      if (ray.x * -sx > 0) s = Math.min(s, (wall - apex.x) / ray.x);
-      // the face of the machine (the opening) in front, the roller door at the back of the bay
-      if (ray.z * side > 0) s = Math.min(s, (side * HD - apex.z) / ray.z);
-      else if (ray.z * side < 0) s = Math.min(s, (side * BAY.z0 - apex.z) / ray.z);
-      return apex.clone().addScaledVector(ray, s);
-    });
-    const pts = [apex, ...ends];
-    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const ends = checkedArea(sx, layout).map(([x, y, z]) => new THREE.Vector3(x, OPEN.y + BASE_T + y, tz + z));
+    const geo = new THREE.BufferGeometry().setFromPoints([apex, ...ends]);
     geo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1]);
     const color = CAM_COLOR[sx];
+    const mat = (opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    const faces = new THREE.Mesh(geo, mat(0.08));
+    const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends.flatMap(e => [apex, e])), new THREE.LineBasicMaterial({ color, toneMapped: false }));
+    // the half itself, over the boxes: a light fill and its outline
+    const area = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(ends).setIndex([0, 1, 2, 0, 2, 3]), mat(0.14));
+    const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color, toneMapped: false }));
     const g = new THREE.Group();
-    const faces = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
-    const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([1, 2, 3, 4].flatMap(i => [apex, ends[i - 1], ends[i - 1], ends[i % 4]])), new THREE.LineBasicMaterial({ color, toneMapped: false }));
-    // the half of the boxes this camera checks (the one across the centre), outlined over the boxes in its colour
-    const half = (layout.cols.small * boxW('small')) / 2, zc = tz + boxesCentreZ(layout), hz = (layout.rows.small * boxD('small')) / 2;
-    const x0 = 0, x1 = -sx * half, y = OPEN.y + BASE_T + 0.2;
-    const area = new THREE.Mesh(new THREE.PlaneGeometry(half, hz * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
-    area.position.set((x0 + x1) / 2, y, zc);
-    const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[x0, -1], [x1, -1], [x1, 1], [x0, 1]].map(([x, s]) => new THREE.Vector3(x, y, zc + s * hz))), new THREE.LineBasicMaterial({ color, toneMapped: false }));
     faces.userData.noShadow = lines.userData.noShadow = area.userData.noShadow = rim.userData.noShadow = true;
     g.add(faces, lines, area, rim);
     g.visible = false;

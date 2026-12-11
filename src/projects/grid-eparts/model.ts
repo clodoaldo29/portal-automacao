@@ -118,6 +118,15 @@ export function boxXZ(l: Layout, k: Kind, c: number, r: number) {
 export type V3 = [number, number, number];
 /** Centre line of the boxes across the tray (z, tray coordinates): KB-02 (4 × 235) and KB-04 (2 × 473) fill the same depth. */
 export const boxesCentreZ = (l: Layout = LAYOUT) => TRAY.d / 2 - 0.004 - (l.rows.small * boxPitch('small').d) / 2;
+/**
+ * Area a camera checks, drawn by "Campo de visão": its half of the boxes, from the centre of the tray to the end,
+ * across the depth of the boxes, 200 mm over the tray (over the box openings). Corners in tray coordinates, near
+ * edge first; they must lie inside the angle of view of the lens (tested).
+ */
+export function checkedArea(sx: 1 | -1, l: Layout = LAYOUT): V3[] {
+  const half = (l.cols.small * boxPitch('small').w) / 2, zc = boxesCentreZ(l), hz = (l.rows.small * boxPitch('small').d) / 2, y = 0.2;
+  return [[0, -1], [-sx * half, -1], [-sx * half, 1], [0, 1]].map(([x, s]) => [x, y, zc + s * hz] as V3);
+}
 /** Camera that watches a box at x (tray coordinates): the one on the other side of the centre (+1: the camera at +x). */
 export const cameraFor = (x: number): 1 | -1 => (x < 0 ? 1 : -1);
 /**

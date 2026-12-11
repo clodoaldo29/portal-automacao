@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAY_X, CAMERA, CAM_X, LAYOUT, OPEN, PITCH, TRAYS_TOTAL, ZONES, allocateSlots, boxesPerTray, cameraCover, cameraFor, cameraPose, capacity, fullTrayKg, liftTime, project, reelsPerTray, splitTrays } from '../../src/projects/grid-eparts/model';
+import { BAY_X, CAMERA, CAM_X, LAYOUT, OPEN, PITCH, TRAYS_TOTAL, ZONES, allocateSlots, boxesPerTray, cameraCover, cameraFor, cameraPose, capacity, checkedArea, fullTrayKg, liftTime, project, reelsPerTray, splitTrays } from '../../src/projects/grid-eparts/model';
 
 describe('Grid E-parts · trays, boxes and positions', () => {
   it('splits the 52 trays 80/20: 42 with KB-02 boxes, 10 with KB-04 boxes', () => {
@@ -53,6 +53,14 @@ describe('Grid E-parts · cameras (ZLKC VM0828MP10, crossed, as in the test at D
       expect(c.reels).toBe(c.boxes);
       expect(c.margin).toBeGreaterThan(0.01);
       expect(c.other).toBeLessThanOrEqual(0.25); // only a strip of the first box of the other half (box 8)
+    }
+  });
+
+  it('the area drawn by "Campo de visão" (centre to end of the half) lies inside the angle of view of the lens', () => {
+    for (const sx of [1, -1] as const) for (const q of checkedArea(sx)) {
+      const p = project(cameraPose(sx), q)!;
+      expect(Math.abs(p[0])).toBeLessThanOrEqual(1);
+      expect(Math.abs(p[1])).toBeLessThanOrEqual(1);
     }
   });
 
