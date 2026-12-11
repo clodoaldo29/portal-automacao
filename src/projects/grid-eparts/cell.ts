@@ -1022,17 +1022,17 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     /** Field of view of the cameras (both openings). */
     setCameraFields(on: boolean) { for (const st of ST) st.fields.forEach(f => { f.visible = on; }); },
     /**
-     * Camera of a side that watches the box of the current order (the last one when there is none): where it is and
-     * where it looks (world), which one it is, and the box opening on its image (the region it checks) with its colour.
+     * A camera of a side (fixed, or else the one that watches the box of the current order): where it is and where it
+     * looks (world), and the box opening it checks on its image with its colour, when that box is in its half.
      */
-    camera(side: Side) {
+    camera(side: Side, fixed?: 1 | -1) {
       const st = stations[side], t = st.tray, o = st.order;
       if (t && o) camPick[side] = cameraFor(boxPos(t.kind, o.box).x);
-      const sx = camPick[side], pose = cameraPose(sx, side), tz = side * ACCESS_Z;
+      const sx = fixed ?? camPick[side], pose = cameraPose(sx, side), tz = side * ACCESS_Z;
       // the image starts at the front of the lens (the body and lens would fill it)
       const dir = new THREE.Vector3(...pose.dir), pos = new THREE.Vector3(pose.pos[0], OPEN.y + pose.pos[1], tz + pose.pos[2]).addScaledVector(dir, 0.1);
       let roi: { corners: THREE.Vector3[]; color: number } | null = null;
-      if (st.mark.visible && t && o && t.g.position.z * side > 0) {
+      if (st.mark.visible && t && o && t.g.position.z * side > 0 && cameraFor(st.mark.position.x) === sx) {
         const i = st.mark.position, s = st.mark.scale, y = i.y + s.y / 2;
         roi = { corners: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector3(i.x + (a * s.x) / 2, y, i.z + (b * s.z) / 2)), color: st.markMat.color.getHex() };
       }

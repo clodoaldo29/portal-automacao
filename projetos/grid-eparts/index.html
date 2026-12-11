@@ -20,6 +20,7 @@
   table.flow2 td.done { color: var(--run); }
   table.flow2 td.now { color: #3aa0ff; font-weight: 700; }
   /* camera screen: the image of one camera in the corner of the scene (drawn by the renderer), the region it checks on top */
+  .dock .lbl { font-size: 13px; font-weight: 600; color: #9fc7ef; padding: 0 4px 0 8px; }
   .pip { position: absolute; left: 12px; bottom: 12px; outline: 2px solid #f5c518; pointer-events: none; z-index: 2; }
   .pip svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .pip p { position: absolute; left: -2px; bottom: 100%; margin: 0 0 2px; padding: 3px 8px; border-radius: 4px 4px 0 0; white-space: nowrap;
@@ -35,35 +36,39 @@
       <p>Armazém vertical inteligente<br>do estoque de eletrônicos</p>
     </div>
     <div class="dock" role="toolbar" aria-label="Controles da cena">
-      <div class="group" aria-label="Câmera">
-        <button id="v-geral" aria-pressed="true">Geral</button>
-        <button id="v-armazem" aria-pressed="false" title="Abertura do lado do armazém (abastecimento)">Lado armazém</button>
-        <button id="v-linha" aria-pressed="false" title="Abertura do lado da linha SMD (retirada)">Lado linha</button>
-        <button id="v-olho-armazem" aria-pressed="false" title="Visão do operador do lado do armazém, acompanhando o boneco; arraste o mouse para olhar em volta">Olhar operador · armazém</button>
-        <button id="v-olho-linha" aria-pressed="false" title="Visão do operador do lado da linha, acompanhando o boneco; arraste o mouse para olhar em volta">Olhar operador · linha</button>
-        <button id="v-cam-armazem" aria-pressed="false" title="Pela câmera de visão do lado do armazém que confere a caixa da ordem (lente ZLKC 8 mm)">Câmera de visão · armazém</button>
-        <button id="v-cam-linha" aria-pressed="false" title="Pela câmera de visão do lado da linha que confere a caixa da ordem (lente ZLKC 8 mm)">Câmera de visão · linha</button>
-        <button id="v-elevador" aria-pressed="false">Elevador</button>
-        <button id="v-infra" aria-pressed="false">Infraestrutura</button>
-        <button id="v-tour" aria-pressed="false">Tour</button>
+      <div class="group" aria-label="Vistas">
+        <button id="v-geral" aria-pressed="true" title="Vista geral do armazém vertical">Geral</button>
+        <button id="v-armazem" aria-pressed="false" title="Lado A · abertura do lado do armazém (abastecimento)">Lado A</button>
+        <button id="v-linha" aria-pressed="false" title="Lado B · abertura do lado da linha SMD (retirada)">Lado B</button>
+        <button id="v-olho-armazem" aria-pressed="false" title="Visão do operador do lado A (armazém), acompanhando o boneco; arraste o mouse para olhar em volta">Operador A</button>
+        <button id="v-olho-linha" aria-pressed="false" title="Visão do operador do lado B (linha), acompanhando o boneco; arraste o mouse para olhar em volta">Operador B</button>
+        <button id="v-elevador" aria-pressed="false" title="Elevador e extrator">Elevador</button>
+        <button id="v-infra" aria-pressed="false" title="Infraestrutura: painel elétrico, nobreak, baterias, transformador e climatização">Infra</button>
+        <button id="v-tour" aria-pressed="false" title="Passeio automático pela cena">Tour</button>
+      </div>
+      <div class="group" aria-label="Câmeras de visão">
+        <span class="lbl">Câmeras</span>
+        <button id="b-cam-a1" aria-pressed="false" title="Imagem da câmera A1: lado A (armazém), à esquerda de quem olha a máquina; confere a metade direita da bandeja (lente ZLKC 8 mm)">A1</button>
+        <button id="b-cam-a2" aria-pressed="false" title="Imagem da câmera A2: lado A (armazém), à direita de quem olha a máquina; confere a metade esquerda da bandeja (lente ZLKC 8 mm)">A2</button>
+        <button id="b-cam-b1" aria-pressed="false" title="Imagem da câmera B1: lado B (linha), à esquerda de quem olha a máquina; confere a metade direita da bandeja (lente ZLKC 8 mm)">B1</button>
+        <button id="b-cam-b2" aria-pressed="false" title="Imagem da câmera B2: lado B (linha), à direita de quem olha a máquina; confere a metade esquerda da bandeja (lente ZLKC 8 mm)">B2</button>
       </div>
       <div class="group" aria-label="Bandejas">
-        <button id="b-trays-pequenas" aria-pressed="false" title="As ordens chamam só as bandejas de caixas pequenas KB-02 (carretéis de 7″)">Caixas pequenas</button>
-        <button id="b-trays-grandes" aria-pressed="false" title="As ordens chamam só as bandejas de caixas grandes KB-04 (carretéis de 13″/15″)">Caixas grandes</button>
+        <button id="b-trays-pequenas" aria-pressed="false" title="As ordens chamam só as bandejas de caixas pequenas KB-02 (carretéis de 7″)">KB-02</button>
+        <button id="b-trays-grandes" aria-pressed="false" title="As ordens chamam só as bandejas de caixas grandes KB-04 (carretéis de 13″/15″)">KB-04</button>
         <button id="b-trays-ambas" aria-pressed="true" title="As ordens chamam os dois tipos de bandeja (84% das ordens de 7″)">Ambas</button>
       </div>
       <div class="group" aria-label="Operação">
-        <button id="b-wrong" aria-pressed="false" title="Parte das ordens começa na caixa ao lado da bipada; as câmeras veem a mão fora da posição, barram e o operador corrige antes da confirmação">Simular caixa errada</button>
+        <button id="b-wrong" aria-pressed="false" title="Simular caixa errada (NOK): parte das ordens começa na caixa ao lado da bipada; as câmeras veem a mão fora da posição, barram e o operador corrige antes da confirmação">NOK</button>
         <button id="b-play" aria-pressed="false">Pausar</button>
-        <button id="b-speed" aria-pressed="false">1×</button>
+        <button id="b-speed" aria-pressed="false" title="Velocidade da simulação">1×</button>
       </div>
       <div class="group" aria-label="Exibição">
-        <button id="b-cut" aria-pressed="false" title="Laterais e frente superior transparentes para ver as bandejas e o elevador">Ver por dentro</button>
-        <button id="b-fov" aria-pressed="false" title="Campo de visão de cada câmera (lente ZLKC 8 mm, 58,5° × 45,5°): as duas de cada abertura se cruzam, cada uma olha a metade do outro lado">Campo das câmeras</button>
-        <button id="b-pip" aria-pressed="false" title="Imagem da câmera que confere a caixa da ordem, com a lente real, como no teste">Tela da câmera</button>
-        <button id="b-labels" aria-pressed="false">Etiquetas</button>
-        <button id="b-kpi" aria-pressed="true">Painel</button>
-        <button id="b-shot" aria-pressed="false">Gerar PNG</button>
+        <button id="b-cut" aria-pressed="false" title="Laterais e frente superior transparentes para ver as bandejas e o elevador">Visão interna</button>
+        <button id="b-fov" aria-pressed="false" title="Campo de visão de cada câmera (lente ZLKC 8 mm, 58,5° × 45,5°): as duas de cada abertura se cruzam, cada uma olha a metade do outro lado">Campo de visão</button>
+        <button id="b-labels" aria-pressed="false" title="Etiquetas com os nomes das partes">Etiquetas</button>
+        <button id="b-kpi" aria-pressed="true" title="Painel de indicadores e parâmetros">Painel</button>
+        <button id="b-shot" aria-pressed="false" title="Gerar uma imagem PNG em alta resolução">PNG</button>
       </div>
     </div>
   </header>
