@@ -36,26 +36,28 @@ describe('Grid E-parts · trays, boxes and positions', () => {
   });
 });
 
-describe('Grid E-parts · cameras (test at Denso: ZLKC VM0828MP10, crossed, 1.5 m from the side walls)', () => {
-  it('stand 1.5 m from the inner side walls and cross: the right camera watches the left half', () => {
+describe('Grid E-parts · cameras (ZLKC VM0828MP10, crossed, as in the test at Denso)', () => {
+  it('stand 1.6 m from the inner side walls and cross: the right camera watches the left half', () => {
     expect(BAY_X - CAM_X).toBeCloseTo(CAMERA.fromWall, 6);
     expect(cameraFor(-1)).toBe(1);
     expect(cameraFor(1)).toBe(-1);
     // each camera looks across the centre, down at the tray
-    for (const sx of [1, -1] as const) { const p = cameraPose(sx, 1); expect(Math.sign(p.dir[0])).toBe(-sx); expect(p.dir[1]).toBeLessThan(0); }
+    for (const sx of [1, -1] as const) { const p = cameraPose(sx); expect(Math.sign(p.dir[0])).toBe(-sx); expect(p.dir[1]).toBeLessThan(0); expect(p.dir[2]).toBe(0); }
   });
 
-  it('see the middle of every box opening of their half; at most 2 boxes per camera (4 per tray) are cut at the edge of the image', () => {
-    for (const side of [1, -1] as const) for (const k of ['small', 'large'] as const) {
-      const c = cameraCover(LAYOUT, k, side);
+  it('see the whole of their half (box openings and reel tops, within the image) and only a strip of the other half', () => {
+    for (const k of ['small', 'large'] as const) {
+      const c = cameraCover(LAYOUT, k);
       expect(c.boxes).toBe(boxesPerTray(LAYOUT, k));
-      expect(c.center).toBe(c.boxes);
-      expect(c.boxes - c.full).toBeLessThanOrEqual(4);
+      expect(c.full).toBe(c.boxes);
+      expect(c.reels).toBe(c.boxes);
+      expect(c.margin).toBeGreaterThan(0.01);
+      expect(c.other).toBeLessThanOrEqual(0.25); // only a strip of the first box of the other half (box 8)
     }
   });
 
   it('the far end of the half is on the image, the camera itself is not', () => {
-    const cam = cameraPose(1, 1);
+    const cam = cameraPose(1);
     const far = project(cam, [-1.9, 0.1, 0.3])!;
     expect(Math.abs(far[0])).toBeLessThanOrEqual(1);
     expect(Math.abs(far[1])).toBeLessThanOrEqual(1);

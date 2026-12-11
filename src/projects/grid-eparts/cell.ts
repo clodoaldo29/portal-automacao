@@ -20,7 +20,7 @@ import { at, box, canvasTex, cyl, glow, mk, shadowify, std } from '../../sim/kit
 import type { Materials } from '../../sim/materials';
 import { mergeStatic } from '../../sim/merge';
 import { clamp, ease } from '../../sim/math';
-import { ACCESS_Z, BAY_X, BOX, BOX_COLOR, CAM_H, CAM_X, CAM_Z, COL_Z, LAYOUT, LENS, MACHINE, OPEN, REEL, TRAY, ZONES, allocateSlots, boxPitch, boxXZ as trayBoxXZ, boxesPerTray, cameraFor, cameraPose, liftTime, type Kind, type Layout } from './model';
+import { ACCESS_Z, BAY_X, BOX, BOX_COLOR, CAM_H, CAM_X, COL_Z, LAYOUT, LENS, MACHINE, OPEN, REEL, TRAY, ZONES, allocateSlots, boxPitch, boxesCentreZ, boxXZ as trayBoxXZ, boxesPerTray, cameraFor, cameraPose, liftTime, type Kind, type Layout } from './model';
 
 // ---------- layout ----------
 const HW = MACHINE.w / 2, HD = MACHINE.d / 2;
@@ -35,7 +35,7 @@ const QR_Y = 0.3;
 const STEP_IN = 0.1, MAX_LEAN = 0.6;
 const HIP = 0.85, SHOULDER_Y = 0.55, ARM = { l1: 0.31, l2: 0.3 }, CART = { x: 0.8, z: 0, slot: 0.1 };
 /** Operator line in front of each opening; two fixed cameras per opening inside the bay, crossed (see CAMERA in model.ts). */
-const OP_D = HD + 0.42, CAM = { y: OPEN.y + CAM_H, z: CAM_Z };
+const OP_D = HD + 0.42, CAM = { y: OPEN.y + CAM_H };
 /** Colours of the two cameras of an opening (field of view): the one at -x and the one at +x. */
 const CAM_COLOR: Record<1 | -1, number> = { [-1]: 0xf59e0b, 1: 0x38bdf8 } as Record<1 | -1, number>;
 /** Infrastructure row (control panel, UPS, batteries, transformer) and the air conditioning, right of the machine. */
@@ -435,7 +435,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
    * of the bay. Shown with "Campo das câmeras".
    */
   function fieldOfView(sx: 1 | -1, side: Side) {
-    const pose = cameraPose(sx, side), tz = side * ACCESS_Z;
+    const pose = cameraPose(sx), tz = side * ACCESS_Z;
     const th = Math.tan((LENS.hfov * Math.PI) / 360), tv = Math.tan((LENS.vfov * Math.PI) / 360);
     const apex = new THREE.Vector3(pose.pos[0], OPEN.y + pose.pos[1], tz + pose.pos[2]);
     const dir = new THREE.Vector3(...pose.dir), right = new THREE.Vector3(...pose.right), up = new THREE.Vector3(...pose.up);
@@ -456,8 +456,14 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     const g = new THREE.Group();
     const faces = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
     const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([1, 2, 3, 4].flatMap(i => [apex, ends[i - 1], ends[i - 1], ends[i % 4]])), new THREE.LineBasicMaterial({ color, toneMapped: false }));
-    faces.userData.noShadow = lines.userData.noShadow = true;
-    g.add(faces, lines);
+    // the half of the boxes this camera checks (the one across the centre), outlined over the boxes in its colour
+    const half = (layout.cols.small * boxW('small')) / 2, zc = tz + boxesCentreZ(layout), hz = (layout.rows.small * boxD('small')) / 2;
+    const x0 = 0, x1 = -sx * half, y = OPEN.y + BASE_T + 0.2;
+    const area = new THREE.Mesh(new THREE.PlaneGeometry(half, hz * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    area.position.set((x0 + x1) / 2, y, zc);
+    const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[x0, -1], [x1, -1], [x1, 1], [x0, 1]].map(([x, s]) => new THREE.Vector3(x, y, zc + s * hz))), new THREE.LineBasicMaterial({ color, toneMapped: false }));
+    faces.userData.noShadow = lines.userData.noShadow = area.userData.noShadow = rim.userData.noShadow = true;
+    g.add(faces, lines, area, rim);
     g.visible = false;
     scene.add(g);
     return g;
@@ -477,7 +483,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     const mountY = OPEN.y1 - 0.025; // plate screwed under the ceiling of the access bay
     const fields: THREE.Object3D[] = [];
     const cams = ([-1, 1] as const).map(sx => {
-      const pose = cameraPose(sx, side);
+      const pose = cameraPose(sx);
       const cam = new THREE.Group();
       cam.add(at(box(0.12, 0.04, 0.1, M.dark), 0, mountY, 0));
       cam.add(at(box(0.03, mountY - 0.02 - CAM.y, 0.03, M.alu), 0, (mountY - 0.02 + CAM.y) / 2, 0));
@@ -488,7 +494,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
       body.add(at(cyl(0.02, 0.02, 0.04, lensMat, 16), 0, 0, 0.075).rotateX(Math.PI / 2));
       body.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(...pose.dir), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
       cam.add(body);
-      cam.position.set(sx * CAM_X, 0, side * CAM.z);
+      cam.position.set(sx * CAM_X, 0, side * ACCESS_Z + pose.pos[2]);
       shadowify(cam);
       machine.add(cam);
       fields.push(fieldOfView(sx, side));
@@ -689,7 +695,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
   }
   /** View of the camera that watches that half of the tray (the one across the centre), on the operator's hand. */
   function showCone(st: Station, to: THREE.Vector3, r: number, color: number) {
-    const from = new THREE.Vector3(cameraFor(to.x) * CAM_X, CAM.y, st.side * CAM.z);
+    const from = new THREE.Vector3(cameraFor(to.x) * CAM_X, CAM.y, st.side * ACCESS_Z + cameraPose(1).pos[2]);
     const d = from.distanceTo(to);
     st.cone.scale.set(r, d, r);
     st.cone.position.copy(from).add(to).multiplyScalar(0.5);
@@ -1028,7 +1034,7 @@ export function createGridCell(scene: THREE.Scene, M: Materials, font: string, l
     camera(side: Side, fixed?: 1 | -1) {
       const st = stations[side], t = st.tray, o = st.order;
       if (t && o) camPick[side] = cameraFor(boxPos(t.kind, o.box).x);
-      const sx = fixed ?? camPick[side], pose = cameraPose(sx, side), tz = side * ACCESS_Z;
+      const sx = fixed ?? camPick[side], pose = cameraPose(sx), tz = side * ACCESS_Z;
       // the image starts at the front of the lens (the body and lens would fill it)
       const dir = new THREE.Vector3(...pose.dir), pos = new THREE.Vector3(pose.pos[0], OPEN.y + pose.pos[1], tz + pose.pos[2]).addScaledVector(dir, 0.1);
       let roi: { corners: THREE.Vector3[]; color: number } | null = null;
