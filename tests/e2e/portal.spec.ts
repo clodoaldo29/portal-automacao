@@ -93,3 +93,18 @@ test('the search on the client cards looks in every client\'s projects', async (
   await page.locator('#q').fill('');
   await expect(page.locator('a.client-card').first()).toBeVisible();
 });
+
+test('the header of a project goes back to the portal, on the client it was opened from', async ({ page }) => {
+  await page.goto('/?cliente=denso');
+  await page.click('a[href*="projetos/grid-eparts"]');
+  await expect(page.locator('a.plaque')).toHaveAttribute('href', '/');
+  await page.click('a.plaque');
+  await expect(page).toHaveURL(/\/\?cliente=denso$/);
+  await expect(page.locator('#crumb')).toContainText('Denso');
+  // from the client cards, the way back lands on the client cards
+  await page.click('#crumb .back');
+  await page.goto('/projetos/smart-pack/');
+  await page.click('a.plaque');
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('a.client-card').first()).toBeVisible();
+});
