@@ -34,12 +34,12 @@ body { background: var(--bg); color: var(--ink); font-family: var(--font-body); 
   background-position: -1px -1px, -1px -1px, -1px -1px, -1px -1px, 0 0;
 }
 .band .wrap { padding-block: 26px 22px; display: grid; gap: 18px; }
-.who { float: right; display: flex; gap: 12px; align-items: center; font-size: 13.5px; color: var(--band-muted); }
-.who[hidden] { display: none; }
-.who a { color: #fff; }
-.who form { margin: 0; }
-.who button { background: transparent; border: 1px solid rgba(255,255,255,.4); color: #fff; border-radius: 6px; padding: 3px 10px; font: inherit; cursor: pointer; }
-.who button:hover { background: rgba(255,255,255,.1); }
+.user-box { float: right; display: flex; gap: 12px; align-items: center; font-size: 13.5px; color: var(--band-muted); }
+.user-box[hidden] { display: none; }
+.user-box a { color: #fff; }
+.user-box form { margin: 0; }
+.user-box button { background: transparent; border: 1px solid rgba(255,255,255,.4); color: #fff; border-radius: 6px; padding: 3px 10px; font: inherit; cursor: pointer; }
+.user-box button:hover { background: rgba(255,255,255,.1); }
 .eyebrow { font: 500 12px/1 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
 .band h1 { margin: 6px 0 0; font-family: var(--font-display); font-size: clamp(30px, 4.4vw, 44px); font-weight: 700; line-height: 1; }
 .band p { margin: 6px 0 0; color: var(--band-muted); font-size: 14.5px; max-width: 62ch; }
