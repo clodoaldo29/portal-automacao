@@ -152,10 +152,19 @@ function go(id: string, push = true) {
   statusFilter = '';
   $<HTMLInputElement>('q').value = '';
   if (push) history.pushState(null, '', current ? `?cliente=${encodeURIComponent(current)}` : location.pathname);
+  remember();
   render();
   window.scrollTo(0, 0);
 }
 const fromAddress = () => new URLSearchParams(location.search).get('cliente') || '';
+/** The client open when a project was opened: coming back from that project (its header links to "/") reopens it. */
+const remember = () => { try { sessionStorage.setItem('portal-cliente', current); } catch { /* private mode */ } };
+function backFromProject() {
+  try {
+    const ref = document.referrer ? new URL(document.referrer) : null;
+    return ref && ref.origin === location.origin && ref.pathname.startsWith('/projetos/') ? sessionStorage.getItem('portal-cliente') || '' : '';
+  } catch { return ''; }
+}
 
 function render() { renderCrumb(); renderFilters(); renderGrid(); }
 
@@ -231,8 +240,11 @@ Promise.all([getJSON('projetos.json'), getJSON('clientes.json').catch(() => [])]
     projects = Array.isArray(data) ? (data as Project[]) : [];
     clients = clientsOf(projects, Array.isArray(known) ? (known as Client[]) : []);
     renderTotals();
-    current = clientById(fromAddress()) ? fromAddress() : '';
+    const back = fromAddress() ? '' : backFromProject();
+    current = clientById(fromAddress()) ? fromAddress() : clientById(back) ? back : '';
     if (!current && fromAddress()) history.replaceState(null, '', location.pathname);
+    if (current && !fromAddress()) history.replaceState(null, '', `?cliente=${encodeURIComponent(current)}`);
+    remember();
     render();
   })
   .catch(() => {
