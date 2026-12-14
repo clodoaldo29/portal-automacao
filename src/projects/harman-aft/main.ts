@@ -102,15 +102,17 @@ function panel() {
 
 // ---------- start ----------
 const LABELS: LabelDef[] = [
-  { lines: ['Run-in R1 · 10 posições'], x: -1.25, y: 2.45, z: 0 },
-  { lines: ['Run-in R2 · 10 posições'], x: 1.25, y: 2.45, z: 0 },
+  { lines: ['Run-in R1 · 10 posições'], x: -1.5, y: 2.45, z: 0 },
+  { lines: ['Run-in R2 · 10 posições'], x: 1.5, y: 2.45, z: 0 },
   { lines: ['AFT · 3 testadores, 6 sockets'], x: 0, y: 2.25, z: -1.1 },
   { lines: ['UR10e fixo · garra paralela'], x: 0, y: 2.0, z: 0.1 },
-  { lines: ['Entrada · leitura do serial'], x: -0.45, y: 1.6, z: 1.9 },
-  { lines: ['Saída OK'], x: 0.45, y: 1.3, z: 1.9 },
-  { lines: ['Calha NOK → caixa trancada'], x: 0, y: 1.0, z: 1.95 },
-  { lines: ['Gaiola NR-12 · porta intertravada'], x: -1.35, y: 2.3, z: 1.6 },
-  { lines: ['IHM · rastreabilidade'], x: -2.55, y: 2.0, z: 1.25 },
+  { lines: ['Entrada · leitura do serial'], x: -0.2, y: 1.6, z: 1.9 },
+  { lines: ['Saída OK'], x: 0.33, y: 1.3, z: 1.9 },
+  { lines: ['Calha NOK → caixa trancada'], x: 0.78, y: 1.2, z: 1.95 },
+  { lines: ['Gaiola NR-12 · porta com trava e bloqueio'], x: -1.3, y: 2.5, z: 1.6 },
+  { lines: ['Corredor de manutenção'], x: -0.75, y: 0.35, z: 0.6 },
+  { lines: ['Emergência · acesso · rearme'], x: -1.95, y: 1.75, z: 1.75 },
+  { lines: ['IHM · rastreabilidade'], x: -2.15, y: 2.2, z: 2.35 },
 ];
 for (let i = 0; i < 300; i++) cell.step(1 / 30); // 10 s: the cell is already working when the page opens
 cell.resetStats();
@@ -118,12 +120,12 @@ page.start({
   first: 'celula',
   views: {
     celula: { pos: [3.4, 3.7, 4.6], target: [0, 0.9, 0.2] },
-    runin: { pos: [0.5, 2.3, 1.15], target: [-0.8, 1.2, -0.05] },
+    runin: { pos: [0.55, 2.35, 1.2], target: [-1.05, 1.2, -0.05] },
     aft: { pos: [0.35, 2.45, 1.35], target: [0, 1.05, -0.85] },
     entrada: { pos: [-1.7, 2.2, 3.4], target: [-0.2, 0.9, 0.8] },
     cima: { pos: [0, 8.5, 0.31], target: [0, 0, 0.3] },
   },
-  tour: { positions: [[3.6, 3.2, 4.2], [-3.2, 2.6, 2.4], [0.8, 1.9, 0.6], [-0.8, 1.9, 0.6], [3.2, 2.6, -2.8]], targets: [[0, 0.9, 0.2], [-0.4, 0.9, 0.6], [-0.8, 1.15, 0], [0.8, 1.15, 0], [0, 1.1, -0.6]], seconds: 50 },
+  tour: { positions: [[3.6, 3.2, 4.2], [-3.2, 2.6, 2.4], [0.8, 1.9, 0.6], [-0.8, 1.9, 0.6], [3.2, 2.6, -2.8]], targets: [[0, 0.9, 0.2], [-0.4, 0.9, 0.6], [-1.2, 1.15, 0], [1.2, 1.15, 0], [0, 1.1, -0.6]], seconds: 50 },
   labels: LABELS,
   step: dt => cell.step(dt),
   frame: () => { room.ceiling.visible = stage.camera.position.y < room.h - 0.1; },

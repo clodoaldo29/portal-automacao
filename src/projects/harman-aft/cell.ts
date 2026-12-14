@@ -27,7 +27,7 @@ import { Track, line } from '../../sim/track';
 import { DEFAULT_AFT, maxFirstTests, newUnit, testPasses, type AftParams } from './logic';
 
 // ---------- layout ----------
-const ROBOT = { x: 0, z: 0, ped: 0.75 };
+const ROBOT = { x: 0, z: 0, ped: 0.9 };
 /** AFT module (aluminium heat sink, cover and board): length (+ 2 tabs), width, thickness. */
 export const MOD = { l: 0.26, h: 0.17, t: 0.06, tab: 0.027 };
 /** Module centre in a socket / Run-in position: 5 mm behind the front face. */
@@ -39,14 +39,21 @@ const FACE_A = 0.85;
 const TESTER = { w: 0.48, depth: 0.5, bench: 0.78, h: 0.72, cavity: 0.1, win: { w: 0.36, h: 0.24 }, rows: [1.28, 0.98] };
 const TESTERS = [{ id: 'A', x: -0.48 }, { id: 'B', x: 0 }, { id: 'C', x: 0.48 }] as const;
 /** Run-in cabinets on both sides (±x), front faces FACE_R from the robot axis; 2 columns × 5 rows of positions. */
-const FACE_R = 0.8;
+const FACE_R = 1.05;
 const RUNIN = { w: 0.97, depth: 0.9, h: 2.05, front: [0.45, 1.86] as const, cavity: 0.1, win: { w: 0.36, h: 0.2 }, cols: [0.22, -0.22], rows: [1.66, 1.43, 1.2, 0.89, 0.66] };
-/** Belts run along z toward the front of the cell (+z); the NOK chute between them. */
-const IN = { x: -0.45, z0: 2.6, z1: 0.55, top: 0.85, pick: 0.75, scan: 1.3, speed: 0.22, w: 0.36 };
-const OUT = { x: 0.45, z0: 0.55, z1: 2.6, top: 0.85, place: 0.75, speed: 0.3, w: 0.36 };
-const CHUTE = { x: 0, z0: 0.55, z1: 0.95, top: 0.85, end: 1.75, bin: 1.95, w: 0.4 };
-/** NR-12 cage: half width, back and front planes, height; door on the front (+z) side. */
-const CAGE = { x: 1.95, zb: -1.65, zf: 1.6, h: 2.0, door: [-1.75, -0.95] as const };
+/**
+ * Belts run along z toward the front of the cell (+z), side by side in the middle; the NOK chute on the right. The left
+ * side stays free: a maintenance aisle (≥ 0.6 m, NR-12 12.6.1) from the door to the robot, the testers and the cabinets.
+ */
+const IN = { x: -0.2, z0: 2.6, z1: 0.55, top: 0.85, pick: 0.75, scan: 1.3, speed: 0.22, w: 0.36 };
+const OUT = { x: 0.33, z0: 0.55, z1: 2.6, top: 0.85, place: 0.75, speed: 0.3, w: 0.36 };
+const CHUTE = { x: 0.78, z0: 0.4, z1: 0.9, top: 1.0, end: 1.75, bin: 1.95, w: 0.4 };
+/** NR-12 cage: half width, back and front planes, height, mesh opening; door on the front (+z) side, at the aisle. */
+const CAGE = { x: 2.05, zb: -1.65, zf: 1.6, h: 2.2, mesh: 0.03, door: [-1.75, -0.85] as const };
+/** Maintenance aisle inside the cage (floor marking): x range, z range. */
+export const AISLE = { x0: -FACE_R + 0.03, x1: -0.45, z0: -0.45, z1: CAGE.zf - 0.05 };
+/** HMI console outside the cage, in front, left of the door. */
+const HMI = { x: -2.15, z: 2.35, ry: 0.45 };
 /** Robot travel: tool radius when turning, flange height while turning. */
 const TUCK = 0.4, SAFE = 1.32;
 let IK_ITERS = 10;
@@ -96,7 +103,11 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     const [c, g] = mk(512, Math.max(32, Math.round((512 * h) / w)));
     g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
     g.strokeStyle = '#1b2430'; g.lineWidth = 6; g.strokeRect(3, 3, c.width - 6, c.height - 6);
-    g.fillStyle = fg; g.font = `700 ${c.height * 0.55}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let size = c.height * 0.55;
+    g.font = `700 ${size}px ${font}`;
+    const tw = g.measureText(text).width;
+    if (tw > c.width * 0.9) { size *= (c.width * 0.9) / tw; g.font = `700 ${size}px ${font}`; } // long text: smaller letters, never cut
+    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(text, c.width / 2, c.height * 0.54);
     return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: canvasTex(c), ...ON_TOP }));
   }
@@ -241,7 +252,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     for (const s of [-1, 1]) obstacles.push(obstacleBox(`guia da ${nm}`, B.x + s * (B.w / 2 + 0.03), B.top + 0.02, (z0 + z1) / 2, 0.05, 0.05, z1 - z0));
   }
   solid('batente da entrada', IN.x, IN.top + 0.02, IN.pick - MOD.h / 2 - 0.022, IN.w - 0.04, 0.03, 0.02, M.yellow);
-  for (const s of [-1, 1]) solid('leitor de serial', IN.x + s * 0.27, IN.top + 0.3, IN.scan, 0.05, 0.6, 0.05, M.alu);
+  for (const s of [-1, 1]) solid('leitor de serial', IN.x + s * 0.265, IN.top + 0.3, IN.scan, 0.05, 0.6, 0.05, M.alu);
   solid('leitor de serial', IN.x, IN.top + 0.6, IN.scan, 0.6, 0.05, 0.07, M.alu);
   scene.add(at(box(0.1, 0.07, 0.09, M.dark), IN.x, IN.top + 0.54, IN.scan));
   const okSign = plate('SAÍDA OK', 0.24, 0.06);
@@ -283,6 +294,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   // blended, not cut out: far away the mipmaps fade the wires to a light grey instead of making them pop in and out
   // (alphaTest made the mesh shimmer whenever the camera moved)
   const meshMat = (tex: THREE.Texture) => new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
+  const C = CAGE;
   const frame = std(0xf2c230, 0.15, 0.45), post = std(0x22252b, 0.3, 0.5);
   /** Mesh panel from (x0, z0) to (x1, z1), y0 to y1, with a frame (one obstacle). */
   function panel(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number) {
@@ -290,7 +302,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     if (len < 0.01 || hh < 0.01) return;
     const tex = meshTex.clone();
     tex.needsUpdate = true;
-    tex.repeat.set(len / 0.05 / 8, hh / 0.05 / 8);
+    tex.repeat.set(len / C.mesh / 8, hh / C.mesh / 8);
     const p = new THREE.Mesh(new THREE.PlaneGeometry(len, hh), meshMat(tex));
     p.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     p.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
@@ -304,38 +316,89 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     cage.add(fr);
     obstacles.push(obstacleBox('gaiola NR-12', (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) + 0.03, hh, Math.abs(z1 - z0) + 0.03));
   }
-  const C = CAGE, H = C.h, gap = 0.03;
+  const H = C.h, gap = 0.03;
   // back and sides: one panel per ≤ 1.3 m between posts
   const split = (a: number, b: number) => { const n = Math.ceil(Math.abs(b - a) / 1.3), out: [number, number][] = []; for (let i = 0; i < n; i++) out.push([a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n]); return out; };
   for (const [a, b] of split(-C.x, C.x)) panel(a + gap, C.zb, b - gap, C.zb, 0.02, H);
   for (const s of [-1, 1]) for (const [a, b] of split(C.zb, C.zf)) panel(s * C.x, a + gap, s * C.x, b - gap, 0.02, H);
-  // front: closed down to the floor except the two belt passages and the chute passage (panels above them)
-  const passIn = [IN.x - 0.26, IN.x + 0.26], passOut = [OUT.x - 0.26, OUT.x + 0.26], passChute = [CHUTE.x - 0.19, CHUTE.x + 0.19];
-  const front: [number, number, number][] = [ // x0, x1, bottom
-    [-C.x, C.door[0], 0.02], [C.door[1], passIn[0], 0.02], [passIn[0], passIn[1], IN.top + 0.32], [passIn[1], passChute[0], 0.02],
-    [passChute[0], passChute[1], 0.95], [passChute[1], passOut[0], 0.02], [passOut[0], passOut[1], OUT.top + 0.32], [passOut[1], C.x, 0.02],
+  // front: closed to the floor; at the belts only a window between the belt (closed underneath) and the panel above it,
+  // guarded by a light curtain; the chute goes out through a low tunnel (closed below and above the slope)
+  const chuteY = CHUTE.top - ((CAGE.zf - CHUTE.z1) / (CHUTE.end - CHUTE.z1)) * (CHUTE.top - 0.55); // slope height at the wall
+  const passIn = [IN.x - 0.26, IN.x + 0.26], passOut = [OUT.x - 0.26, OUT.x + 0.26], passChute = [passOut[1], CHUTE.x + 0.21];
+  const front: [number, number, number, number][] = [ // x0, x1, bottom, top
+    [-C.x, C.door[0], 0.02, H], [C.door[1], passIn[0], 0.02, H],
+    [passIn[0], passIn[1], IN.top + 0.32, H], [passIn[0], passIn[1], 0.02, IN.top - 0.12],
+    [passIn[1], passOut[0], 0.02, H],
+    [passOut[0], passOut[1], OUT.top + 0.32, H], [passOut[0], passOut[1], 0.02, OUT.top - 0.12],
+    [passChute[0], passChute[1], chuteY + 0.17, H], [passChute[0], passChute[1], 0.02, chuteY - 0.07],
+    [passChute[1], C.x, 0.02, H],
   ];
-  for (const [a, b, y0] of front) panel(a + gap, C.zf, b - gap, C.zf, y0, H);
+  for (const [a, b, y0, y1] of front) panel(a + gap, C.zf, b - gap, C.zf, y0, y1);
   // posts at every panel joint
   const postAt = (x: number, z: number) => { cage.add(at(box(0.05, H + 0.04, 0.05, post), x, (H + 0.04) / 2, z)); obstacles.push(obstacleBox('poste da gaiola', x, (H + 0.04) / 2, z, 0.05, H + 0.04, 0.05)); };
   for (const [a] of split(-C.x, C.x)) postAt(a, C.zb);
   postAt(C.x, C.zb);
   for (const s of [-1, 1]) for (const [, b] of split(C.zb, C.zf)) postAt(s * C.x, b);
-  for (const x of [C.door[0], C.door[1], passIn[0], passIn[1], passChute[0], passChute[1], passOut[0], passOut[1]]) postAt(x, C.zf);
+  for (const x of new Set([C.door[0], C.door[1], passIn[0], passIn[1], passOut[0], passOut[1], passChute[1]])) postAt(x, C.zf);
   // light curtains on both sides of each belt passage (emitter / receiver columns)
   for (const [a, b] of [passIn, passOut]) for (const x of [a + 0.06, b - 0.06]) {
     cage.add(at(box(0.035, 0.42, 0.035, M.yellow), x, IN.top + 0.12, C.zf - 0.05));
     cage.add(at(box(0.01, 0.38, 0.01, new THREE.MeshBasicMaterial({ color: 0x22c55e })), x, IN.top + 0.12, C.zf - 0.07));
   }
-  // interlocked door (closed): mesh leaf, handle, safety switch, sign
-  const dw = C.door[1] - C.door[0];
+  // door (closed): mesh leaf hinged on the left, handle; guard-locking switch (stays locked until the robot has
+  // stopped), padlock hasp for lockout during maintenance, escape release inside (opens from inside even when locked)
+  const dw = C.door[1] - C.door[0], dmid = C.door[0] + dw / 2;
   panel(C.door[0] + 0.04, C.zf + 0.04, C.door[1] - 0.04, C.zf + 0.04, 0.06, H - 0.04);
-  cage.add(at(box(0.03, 0.2, 0.04, M.dark), C.door[1] - 0.12, 1.05, C.zf + 0.08));
-  cage.add(at(box(0.07, 0.1, 0.05, std(0xf2c230, 0.1, 0.4)), C.door[0] + 0.1, 1.2, C.zf + 0.08));
-  cage.add(at(box(0.025, 0.025, 0.02, std(0x22c55e, 0, 0.4, { emissive: new THREE.Color(0x22c55e), emissiveIntensity: 0.8 })), C.door[0] + 0.1, 1.23, C.zf + 0.115));
-  const doorSign = plate('ACESSO INTERTRAVADO · NR-12', 0.5, 0.06);
-  doorSign.position.set(C.door[0] + dw / 2, 1.5, C.zf + 0.06);
-  cage.add(doorSign);
+  const yel = std(0xf2c230, 0.1, 0.4), redM = std(0xd62828, 0.1, 0.4), lit = (c: number) => std(c, 0, 0.4, { emissive: new THREE.Color(c), emissiveIntensity: 0.8 });
+  cage.add(at(box(0.03, 0.22, 0.04, M.dark), C.door[1] - 0.12, 1.05, C.zf + 0.08)); // handle
+  cage.add(at(box(0.08, 0.16, 0.06, yel), C.door[1] - 0.1, 1.3, C.zf + 0.09)); // guard-locking switch
+  cage.add(at(box(0.03, 0.03, 0.02, lit(0x22c55e)), C.door[1] - 0.1, 1.34, C.zf + 0.125)); // locked lamp (steady)
+  cage.add(at(box(0.06, 0.08, 0.02, M.alu), C.door[1] - 0.1, 1.15, C.zf + 0.07)); // lockout hasp
+  cage.add(at(box(0.04, 0.05, 0.02, redM), C.door[1] - 0.1, 1.1, C.zf + 0.085)); // personal padlock
+  cage.add(at(box(0.04, 0.12, 0.05, redM), C.door[1] - 0.1, 1.3, C.zf - 0.04)); // escape release (inside)
+  /** Emergency stop: yellow box with a red mushroom button, facing direction ry. */
+  const estop = (x: number, y: number, z: number, ry: number) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z); g.rotation.y = ry;
+    g.add(at(box(0.08, 0.08, 0.06, yel), 0, 0, 0));
+    g.add(at(cyl(0.028, 0.028, 0.025, redM, 18), 0, 0, 0.042).rotateX(Math.PI / 2));
+    cage.add(g);
+    return g;
+  };
+  // access control box next to the door, outside, in view of the cell: emergency stop, access request, reset, mode key
+  const ctrl = new THREE.Group();
+  ctrl.position.set(C.door[0] - 0.2, 0, C.zf + 0.12);
+  cage.add(ctrl);
+  ctrl.add(at(box(0.05, 1.3, 0.05, post), 0, 0.65, -0.05));
+  ctrl.add(at(box(0.2, 0.36, 0.1, std(0xd7dbe0, 0.2, 0.5)), 0, 1.3, 0));
+  ctrl.add(at(box(0.07, 0.07, 0.02, yel), 0, 1.42, 0.055));
+  ctrl.add(at(cyl(0.025, 0.025, 0.025, redM, 18), 0, 1.42, 0.075).rotateX(Math.PI / 2));
+  ([[0x22c55e, -0.05], [0x2563eb, 0.05]] as const).forEach(([c, dx]) => ctrl.add(at(cyl(0.018, 0.018, 0.02, std(c, 0.1, 0.4), 14), dx, 1.3, 0.06).rotateX(Math.PI / 2)));
+  ctrl.add(at(box(0.035, 0.035, 0.02, M.dark), 0, 1.19, 0.06));
+  const ctrlSign = plate('ACESSO · REARME', 0.2, 0.035);
+  ctrlSign.position.set(0, 1.52, 0.051);
+  ctrl.add(ctrlSign);
+  // emergency stops: at the belt ends (operators load and unload there), at the NOK bin, inside next to the door
+  estop(IN.x - IN.w / 2 - 0.1, IN.top + 0.05, IN.z0 - 0.1, 0);
+  estop(OUT.x + OUT.w / 2 + 0.1, OUT.top + 0.05, OUT.z1 - 0.1, 0);
+  estop(CHUTE.x + 0.36, 0.9, CHUTE.bin, 0);
+  estop(C.door[1] + 0.12, 1.3, C.zf - 0.05, Math.PI);
+  for (const [x, y] of [[IN.x - IN.w / 2 - 0.1, IN.top + 0.05], [OUT.x + OUT.w / 2 + 0.1, OUT.top + 0.05], [CHUTE.x + 0.36, 0.9]]) cage.add(at(box(0.04, y - 0.04, 0.04, post), x, (y - 0.04) / 2, x === CHUTE.x + 0.36 ? CHUTE.bin : x < 0 ? IN.z0 - 0.1 : OUT.z1 - 0.1));
+  // signs: danger on every side, restricted access at the door
+  const warn = (txt: string, x: number, y: number, z: number, ry: number, w = 0.5) => { const p = plate(txt, w, 0.09, '#f2c230', '#111111'); p.position.set(x, y, z); p.rotation.y = ry; cage.add(p); };
+  warn('PERIGO · ROBÔ EM OPERAÇÃO', dmid, 1.75, C.zf + 0.07, 0, 0.6);
+  warn('SOMENTE PESSOAL AUTORIZADO', dmid, 1.62, C.zf + 0.07, 0, 0.6);
+  warn('PERIGO · ROBÔ EM OPERAÇÃO', (passChute[1] + C.x) / 2, 1.6, C.zf + 0.03, 0);
+  for (const sx of [-1, 1]) warn('PERIGO · ROBÔ EM OPERAÇÃO', sx * (C.x + 0.02), 1.6, 0, sx * Math.PI / 2);
+  warn('PERIGO · ROBÔ EM OPERAÇÃO', 0, 1.6, C.zb - 0.02, Math.PI);
+  // floor: yellow line around the cage (keep clear) and the maintenance aisle inside, from the door to the robot
+  const floorMat = std(0xf2c230, 0, 0.7);
+  const stripe = (x0: number, z0: number, x1: number, z1: number) => cage.add(at(box(Math.max(0.07, Math.abs(x1 - x0)), 0.004, Math.max(0.07, Math.abs(z1 - z0)), floorMat), (x0 + x1) / 2, 0.003, (z0 + z1) / 2));
+  const o = 0.12;
+  stripe(-C.x - o, C.zb - o, C.x + o, C.zb - o); stripe(-C.x - o, C.zf + o, C.door[0] - 0.05, C.zf + o); stripe(C.door[1] + 0.05, C.zf + o, passIn[0], C.zf + o); stripe(passChute[1] + 0.05, C.zf + o, C.x + o, C.zf + o);
+  for (const sx of [-1, 1]) stripe(sx * (C.x + o), C.zb - o, sx * (C.x + o), C.zf + o);
+  stripe(AISLE.x0, AISLE.z0, AISLE.x0, AISLE.z1); stripe(AISLE.x1, 0.5, AISLE.x1, AISLE.z1);
+  stripe(AISLE.x0, AISLE.z0, -0.35, AISLE.z0);
   shadowify(cage);
   const cageObstacles = new Set(obstacles.filter(o => o.name === 'gaiola NR-12' || o.name === 'poste da gaiola'));
 
@@ -343,8 +406,8 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   const [hc, hg] = mk(760, 440);
   const hTex = canvasTex(hc);
   const hmi = new THREE.Group();
-  hmi.position.set(-2.55, 0, 1.25);
-  hmi.rotation.y = 1.0; // facing the cell view
+  hmi.position.set(HMI.x, 0, HMI.z);
+  hmi.rotation.y = HMI.ry; // in front of the cell, facing the people looking at it (the cell behind the screen)
   scene.add(hmi);
   hmi.add(at(box(0.6, 1.4, 0.45, M.cabinet), 0, 0.7, 0));
   // monitor on a short neck above the cabinet (no face shared with the cabinet), tilted back a little
@@ -358,7 +421,8 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   hscr.position.set(0, 0, 0.032);
   mon.add(hscr);
   shadowify(hmi);
-  obstacles.push(obstacleBox('IHM', -2.55, 1.0, 1.25, 0.9, 2.0, 0.9));
+  obstacles.push(obstacleBox('IHM', HMI.x, 1.0, HMI.z, 0.9, 2.0, 0.9));
+  { const e = estop(0, 0, 0, 0); cage.remove(e); e.position.set(0.2, 1.3, 0.245); hmi.add(e); } // emergency stop on the console
   const stack = new THREE.Group();
   stack.position.set(C.x - 0.15, H + 0.02, C.zf - 0.15);
   scene.add(stack);
@@ -404,12 +468,13 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   const _v = new THREE.Vector3();
   const seatPose = (s: Slot) => facePose(s.g, s.n);
   const approachPose = (s: Slot) => facePose(_v.copy(s.g).addScaledVector(s.n, -APPROACH), s.n);
-  const PICK_Y = IN.top + MOD.t / 2 + 0.001, PLACE_Y = OUT.top + MOD.t / 2 + 0.003, NOK_Y = CHUTE.top + MOD.t / 2 + 0.003, NOK_Z = 0.75;
+  const PICK_Y = IN.top + MOD.t / 2 + 0.001, PLACE_Y = OUT.top + MOD.t / 2 + 0.003, NOK_Y = CHUTE.top + MOD.t / 2 + 0.003, NOK_Z = 0.55;
   const pickPose = downPose(IN.x, PICK_Y, IN.pick), pickAbove = downPose(IN.x, PICK_Y + 0.12, IN.pick);
   const placePose = downPose(OUT.x, PLACE_Y, OUT.place), placeAbove = downPose(OUT.x, PLACE_Y + 0.12, OUT.place);
   const nokPose = downPose(CHUTE.x, NOK_Y, NOK_Z), nokAbove = downPose(CHUTE.x, NOK_Y + 0.12, NOK_Z);
   const idle: Pose = [-Math.PI / 2, TUCK, SAFE - shoulder(), 0, -Math.PI];
   upgradeArm(scene, arm, idle, UR10E);
+  const q0 = arm.ur!.q.slice(); // joint configuration at rest (elbow up), restored on reset
 
   // ---------- modules ----------
   const alu = std(0xb9bec4, 0.7, 0.35), aluFin = std(0xcfd3d8, 0.75, 0.3), cover = std(0xa7abb0, 0.3, 0.45), pcb = std(0x1f7a46, 0.1, 0.6);
@@ -784,6 +849,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     units = []; outs = []; sliding.length = 0; outReserved = false;
     slots.forEach(s => { s.state = 'free'; s.unit = null; s.t = 0; s.show(s); });
     actor.seq.length = 0; actor.pose = idle.slice(); fingerTarget = FINGER.open;
+    arm.ur!.q = q0.slice();
     rng = createRng(17); seq = 0; arrivalT = 0; trace = [];
     stats = newStats();
     prefill();
