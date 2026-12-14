@@ -128,6 +128,9 @@ test.describe.serial('acesso ao portal', () => {
     const card = admin.locator('.card', { hasText: email });
     await expect(card).toContainText('novo cadastro');
     await expect(card.locator('label.asked')).toContainText('Smart Pack');
+    // the release button has to be seen, not only clicked (it once was white on white)
+    await expect(card.locator('button.primary')).toHaveText('Liberar projetos marcados');
+    await expect(card.locator('button.primary')).toHaveCSS('background-color', 'rgb(11, 58, 107)');
     await card.locator('button.primary').click();
     await expect(admin.locator('.card', { hasText: email })).toHaveCount(0);
 
