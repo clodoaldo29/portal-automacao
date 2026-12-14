@@ -344,15 +344,21 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   const hTex = canvasTex(hc);
   const hmi = new THREE.Group();
   hmi.position.set(-2.55, 0, 1.25);
-  hmi.rotation.y = 0.7;
+  hmi.rotation.y = 1.0; // facing the cell view
   scene.add(hmi);
   hmi.add(at(box(0.6, 1.4, 0.45, M.cabinet), 0, 0.7, 0));
-  hmi.add(at(box(0.74, 0.45, 0.05, M.black), 0, 1.5, 0.2));
+  // monitor on a short neck above the cabinet (no face shared with the cabinet), tilted back a little
+  hmi.add(at(box(0.12, 0.1, 0.08, M.aluDark), 0, 1.45, 0.02));
+  const mon = new THREE.Group();
+  mon.position.set(0, 1.74, 0.05);
+  mon.rotation.x = -0.18;
+  hmi.add(mon);
+  mon.add(at(box(0.74, 0.45, 0.05, M.black), 0, 0, 0));
   const hscr = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.405), new THREE.MeshBasicMaterial({ map: hTex, toneMapped: false, ...ON_TOP }));
-  hscr.position.set(0, 1.5, 0.232);
-  hmi.add(hscr);
+  hscr.position.set(0, 0, 0.032);
+  mon.add(hscr);
   shadowify(hmi);
-  obstacles.push(obstacleBox('IHM', -2.55, 0.85, 1.25, 0.9, 1.7, 0.9));
+  obstacles.push(obstacleBox('IHM', -2.55, 1.0, 1.25, 0.9, 2.0, 0.9));
   const stack = new THREE.Group();
   stack.position.set(C.x - 0.15, H + 0.02, C.zf - 0.15);
   scene.add(stack);
