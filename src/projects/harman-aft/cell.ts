@@ -100,6 +100,14 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     g.fillText(text, c.width / 2, c.height * 0.54);
     return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: canvasTex(c), ...ON_TOP }));
   }
+  /** Monitor screens of the testers and cabinets: canvases redrawn once a second with the state of their positions. */
+  const screens: { group: string; kind: 'aft' | 'runin'; g: CanvasRenderingContext2D; tex: THREE.Texture }[] = [];
+  function screen(group: string, kind: 'aft' | 'runin', w: number, h: number) {
+    const [c, g] = mk(512, Math.round((512 * h) / w));
+    const tex = canvasTex(c);
+    screens.push({ group, kind, g, tex });
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, ...ON_TOP }));
+  }
   const lampMat = (c: number) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.05, roughness: 0.3 });
 
   // ---------- stations: a front panel with windows (cavities behind them), the body behind ----------
@@ -177,7 +185,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     st.g.add(p);
     st.part('monitor AFT', 0.1, top + 0.25, -depth + 0.05, 0.04, 0.5, 0.04, M.aluDark);
     st.part('monitor AFT', 0.1, top + 0.5, -depth + 0.1, 0.44, 0.28, 0.03, M.black);
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.24), new THREE.MeshBasicMaterial({ color: 0x1f8a3a, toneMapped: false }));
+    const scr = screen(T.id, 'aft', 0.4, 0.24);
     scr.position.set(0.1, top + 0.5, -depth + 0.117);
     st.g.add(scr);
     shadowify(st.g);
@@ -216,6 +224,9 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     }
     st.part('monitor Run-in', -0.2, h + 0.2, -depth / 2, 0.04, 0.4, 0.04, M.aluDark);
     st.part('monitor Run-in', -0.2, h + 0.42, -depth / 2 + 0.05, 0.44, 0.27, 0.03, M.black);
+    const scr = screen(id, 'runin', 0.4, 0.24);
+    scr.position.set(-0.2, h + 0.42, -depth / 2 + 0.067);
+    st.g.add(scr);
     shadowify(st.g);
   });
   const aftSlots = slots.filter(s => s.kind === 'aft'), runinSlots = slots.filter(s => s.kind === 'runin');
@@ -268,6 +279,10 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   for (let i = 0; i <= 128; i += 16) { mg.beginPath(); mg.moveTo(i, 0); mg.lineTo(i, 128); mg.stroke(); mg.beginPath(); mg.moveTo(0, i); mg.lineTo(128, i); mg.stroke(); }
   const meshTex = canvasTex(mc);
   meshTex.wrapS = meshTex.wrapT = THREE.RepeatWrapping;
+  meshTex.anisotropy = 8;
+  // blended, not cut out: far away the mipmaps fade the wires to a light grey instead of making them pop in and out
+  // (alphaTest made the mesh shimmer whenever the camera moved)
+  const meshMat = (tex: THREE.Texture) => new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
   const frame = std(0xf2c230, 0.15, 0.45), post = std(0x22252b, 0.3, 0.5);
   /** Mesh panel from (x0, z0) to (x1, z1), y0 to y1, with a frame (one obstacle). */
   function panel(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number) {
@@ -276,7 +291,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     const tex = meshTex.clone();
     tex.needsUpdate = true;
     tex.repeat.set(len / 0.05 / 8, hh / 0.05 / 8);
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(len, hh), new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.6 }));
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(len, hh), meshMat(tex));
     p.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     p.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
     p.userData.noShadow = true;
@@ -589,8 +604,57 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     if (c.min < stats.minClear) { stats.minClear = c.min; stats.minClearAt = `${c.name} (${c.part})`; }
   }
 
+  // ---------- tester and cabinet screens ----------
+  const STATE: Record<SlotState, [string, string]> = {
+    free: ['LIVRE', '#64748b'], reserved: ['CARREGANDO', '#93c5fd'], seated: ['CARREGANDO', '#93c5fd'],
+    testing: ['', '#fbbf24'], done: ['', ''], picking: ['RETIRANDO', '#93c5fd'],
+  };
+  function drawScreens() {
+    for (const sc of screens) {
+      const g = sc.g, W = g.canvas.width, H = g.canvas.height, mine = slots.filter(s => s.group === sc.group);
+      g.fillStyle = '#0a1520'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#0b3a6b'; g.fillRect(0, 0, W, 46);
+      g.fillStyle = '#fff'; g.font = `700 26px ${font}`; g.textBaseline = 'middle'; g.textAlign = 'left';
+      g.fillText(sc.kind === 'aft' ? `TESTADOR AFT ${sc.group}` : `RUN-IN ${sc.group}`, 14, 24);
+      g.textAlign = 'right'; g.font = `600 18px ${font}`; g.fillStyle = '#a9bdd3';
+      g.fillText(`${mine.filter(s => s.state !== 'free').length}/${mine.length} ocupad${sc.kind === 'aft' ? 'os' : 'as'}`, W - 14, 24);
+      g.textAlign = 'left';
+      if (sc.kind === 'aft') {
+        // one band per socket: state, serial, time left or result
+        mine.forEach((s, i) => {
+          const y0 = 58 + i * 122, last = s.unit?.attempts[s.unit.attempts.length - 1];
+          let [txt, c] = STATE[s.state];
+          if (s.state === 'testing') { txt = `TESTANDO ${Math.max(0, Math.ceil(params.testS - s.t))} s`; }
+          if (s.state === 'done' || (s.state === 'picking' && last)) { txt = last?.pass ? 'PASS' : 'FAIL'; c = last?.pass ? '#22c55e' : '#ef4444'; }
+          g.fillStyle = '#132638'; g.fillRect(10, y0, W - 20, 110);
+          g.fillStyle = c; g.fillRect(10, y0, 10, 110);
+          g.fillStyle = '#e5edf5'; g.font = `700 30px ${font}`; g.fillText(s.id, 34, y0 + 30);
+          g.fillStyle = c; g.font = `700 30px ${font}`; g.fillText(txt, 110, y0 + 30);
+          g.fillStyle = '#a9bdd3'; g.font = `500 22px ${font}`;
+          if (s.unit) g.fillText(`${s.unit.sn}${s.unit.attempts.length > (s.state === 'done' || s.state === 'picking' ? 1 : 0) ? ' · reteste' : ''}`, 34, y0 + 78);
+        });
+      } else {
+        // 2 columns × 5 rows, as on the cabinet front
+        const cw = (W - 30) / 2, rh = (H - 58) / 5;
+        mine.forEach((s, i) => {
+          const col = Math.floor(i / 5), row = i % 5, x = 10 + col * (cw + 10), y = 52 + row * rh;
+          let [txt, c] = STATE[s.state];
+          if (s.state === 'testing') txt = `${Math.max(1, Math.ceil((params.runinMin * 60 - s.t) / 60))} min`;
+          if (s.state === 'done' || s.state === 'picking') { txt = s.unit?.runinFail ? 'FAIL' : 'OK'; c = s.unit?.runinFail ? '#ef4444' : '#3b82f6'; }
+          g.fillStyle = '#132638'; g.fillRect(x, y, cw, rh - 6);
+          g.fillStyle = c; g.fillRect(x, y, 7, rh - 6);
+          g.fillStyle = '#e5edf5'; g.font = `700 22px ${font}`; g.fillText(String(i + 1).padStart(2, '0'), x + 16, y + (rh - 6) / 2);
+          g.fillStyle = c; g.font = `700 22px ${font}`; g.fillText(txt, x + 62, y + (rh - 6) / 2);
+          if (s.unit) { g.fillStyle = '#7f93a8'; g.font = `500 15px ${font}`; g.textAlign = 'right'; g.fillText(s.unit.sn.slice(-6), x + cw - 8, y + (rh - 6) / 2); g.textAlign = 'left'; }
+        });
+      }
+      sc.tex.needsUpdate = true;
+    }
+  }
+
   // ---------- HMI ----------
   function drawHmi() {
+    drawScreens();
     const g = hg, W = 760;
     g.fillStyle = '#0a1520'; g.fillRect(0, 0, W, 440);
     g.fillStyle = '#0b3a6b'; g.fillRect(0, 0, W, 50);
