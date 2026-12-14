@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>HARMAN AFT DUO · Teste e reteste rastreável</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/src/sim/ui/sim.css">
+<link rel="stylesheet" href="/src/projects/memory-flow/style.css">
+<link rel="stylesheet" href="/src/projects/harman-aft/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="bar">
+    <a class="plaque" href="/" title="Voltar aos projetos">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/><path d="M5 9h3M5 15h3M16 9h3M16 15h3"/></svg>
+      <h1>AFT DUO</h1>
+      <p>Teste funcional e<br>reteste rastreável</p>
+    </a>
+    <div class="dock" role="toolbar" aria-label="Controles da cena">
+      <div class="group" aria-label="Câmera">
+        <button id="v-celula" aria-pressed="true" title="Vista geral da célula">Célula</button>
+        <button id="v-a" aria-pressed="false" title="Testador A, visto de dentro da célula">Testador A</button>
+        <button id="v-b" aria-pressed="false" title="Testador B, visto de dentro da célula">Testador B</button>
+        <button id="v-entrada" aria-pressed="false" title="Esteira de entrada e leitura do serial">Entrada</button>
+        <button id="v-cima" aria-pressed="false" title="Vista superior">De cima</button>
+        <button id="v-tour" aria-pressed="false" title="Passeio automático pela cena">Tour</button>
+      </div>
+      <div class="group" aria-label="Produção">
+        <button id="b-play" aria-pressed="false">Pausar</button>
+        <button id="b-speed" aria-pressed="false">1×</button>
+      </div>
+      <div class="group" aria-label="Exibição">
+        <button id="b-labels" aria-pressed="false">Etiquetas</button>
+        <button id="b-kpi" aria-pressed="true">Painel</button>
+        <button id="b-shot" aria-pressed="false">Gerar PNG</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="stage">
+    <div class="modal" id="modal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shot-title">
+        <div class="row">
+          <p id="shot-title" class="shot-title">Imagem em alta resolução</p>
+          <button id="b-close">Fechar</button>
+        </div>
+        <form class="shot-opts" id="shot-form">
+          <label for="shot-res">Resolução
+            <select id="shot-res">
+              <option value="1920">Full HD · 1920 px</option>
+              <option value="2560">QHD · 2560 px</option>
+              <option value="3840" selected>4K · 3840 px</option>
+              <option value="5760">6K · 5760 px</option>
+            </select>
+          </label>
+          <label for="shot-aspect">Formato
+            <select id="shot-aspect">
+              <option value="view">Igual à tela</option>
+              <option value="1.7778">16:9</option>
+              <option value="1.3333">4:3</option>
+              <option value="1">Quadrado</option>
+            </select>
+          </label>
+          <label class="chk" for="shot-labels"><input type="checkbox" id="shot-labels" checked> Etiquetas</label>
+          <button type="submit" id="shot-go">Gerar imagem</button>
+        </form>
+        <div class="shot-frame"><img id="shot" alt="Imagem renderizada da célula AFT DUO"></div>
+        <div class="row">
+          <p id="shot-info" class="shot-info" role="status"></p>
+          <a id="shot-dl" class="shot-dl" hidden>Baixar PNG</a>
+        </div>
+        <p id="shot-help" class="shot-help">Para salvar: clique com o botão direito na imagem e escolha “Salvar imagem como”. No celular, toque e segure.</p>
+      </div>
+    </div>
+  </div>
+
+  <aside class="kpi open" id="kpi" aria-label="Indicadores e parâmetros da célula AFT DUO">
+    <div class="tabs" role="tablist">
+      <button id="tab-kpi" role="tab" aria-selected="true" aria-controls="pane-kpi">Indicadores</button>
+      <button id="tab-par" role="tab" aria-selected="false" aria-controls="pane-par">Parâmetros</button>
+    </div>
+
+    <section id="pane-kpi" role="tabpanel" aria-labelledby="tab-kpi">
+      <header><span>Célula</span><span class="live">ao vivo</span></header>
+      <div class="grid">
+        <div><b id="k-uph">—</b><span>Módulos por hora</span></div>
+        <div><b id="k-cycle">—</b><span>Ciclo por módulo</span></div>
+        <div><b id="k-ok">0</b><span>Aprovados (saída OK)</span></div>
+        <div><b id="k-nok">0</b><span>Segregados (NOK)</span></div>
+      </div>
+      <p class="note" id="mode-note"></p>
+
+      <h3>Reteste</h3>
+      <div class="grid small">
+        <div><b id="k-first">—</b><span>Falha na 1ª tentativa</span></div>
+        <div><b id="k-retest">0</b><span>Retestes no testador oposto</span></div>
+        <div><b id="k-recov">0</b><span>Aprovados no reteste</span></div>
+        <div><b id="k-nok2">0</b><span>Falharam 2 vezes (NOK)</span></div>
+      </div>
+      <h3>O que a IA tentaria separar <small>(verdade simulada)</small></h3>
+      <div class="grid small">
+        <div><b id="k-real">0</b><span>NOK com defeito real</span></div>
+        <div><b id="k-false">0</b><span>NOK por falha de contato (falso NOK)</span></div>
+      </div>
+      <p class="note" id="ai-note"></p>
+
+      <h3>Ocupação</h3>
+      <table class="cells">
+        <thead><tr><th scope="col">Recurso</th><th scope="col">Ocupação</th><th scope="col">Estado</th></tr></thead>
+        <tbody id="use-rows"></tbody>
+      </table>
+
+      <h3>Rastreabilidade por serial</h3>
+      <table class="cells trace">
+        <thead><tr><th scope="col">Serial</th><th scope="col">1ª</th><th scope="col">2ª</th><th scope="col">Destino</th></tr></thead>
+        <tbody id="trace-rows"></tbody>
+      </table>
+    </section>
+
+    <section id="pane-par" role="tabpanel" aria-labelledby="tab-par" hidden>
+      <form id="params" class="params">
+        <p class="warn">Valores provisórios: tempo de teste, taxa de falha, divisão entre defeito real e falha de contato, medidas do módulo e dos testadores. Aguardam os dados da HARMAN (logs A/B do posto FA-05).</p>
+        <fieldset>
+          <legend>Fluxo</legend>
+          <label for="p-mode">Uso dos testadores</label>
+          <select id="p-mode">
+            <option value="dedicado">A testa, B só retesta (proposta)</option>
+            <option value="compartilhado">A e B testam; reteste no oposto</option>
+          </select>
+          <label for="p-sockets">Sockets por testador</label>
+          <select id="p-sockets">
+            <option value="2">2 (superior e inferior)</option>
+            <option value="1">1 (só o superior)</option>
+          </select>
+        </fieldset>
+        <fieldset>
+          <legend>Teste</legend>
+          <div class="two">
+            <label>Tempo do teste AFT (s)<input id="p-test" type="number" min="5" max="600" step="1" inputmode="numeric"></label>
+            <label>Falha na 1ª tentativa (%)<input id="p-fail" type="number" min="0" max="50" step="0.5" inputmode="decimal"></label>
+          </div>
+          <label>Das falhas, defeito real (%)<input id="p-real" type="number" min="0" max="100" step="1" inputmode="numeric"></label>
+          <p class="hint">O defeito real falha sempre. A falha de contato pode passar no reteste, mas também pode se repetir (falso NOK).</p>
+        </fieldset>
+        <fieldset>
+          <legend>Entrada</legend>
+          <label>Intervalo entre módulos (s, 0 = contínua)<input id="p-arrival" type="number" min="0" max="600" step="1" inputmode="numeric"></label>
+        </fieldset>
+        <div class="actions">
+          <button type="submit" id="p-apply">Aplicar e reiniciar a célula</button>
+          <span id="p-status" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <footer>Arraste para girar · role para zoom · botão direito move<br><br>
+      Proposta preliminar (Rev. 06) para a HARMAN Brazil Automotive: célula robótica que carrega e descarrega os dois testadores AFT existentes, retesta no testador oposto após a primeira falha (instrução do posto FA-05), registra cada tentativa por serial e segrega os NOK. Perímetro protegido conforme a NR-12, a validar na apreciação de riscos. Cobot UR10e com a cinemática do ROS-Industrial universal_robot e modelos 3D originais (<a href="/licencas/LICENSE-UR10e.txt">licença BSD</a>). Medidas lidas de fotos e do layout. Estudo conceitual. <a href="/">Portal</a></footer>
+  </aside>
+</div>
+<script type="module" src="/src/projects/harman-aft/main.ts"></script>
+</body>
+</html>

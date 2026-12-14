@@ -28,6 +28,7 @@ const pages = {
   'intellifix-ai': 'projetos/intellifix-ai/index.html',
   'smart-pack': 'projetos/smart-pack/index.html',
   'grid-eparts': 'projetos/grid-eparts/index.html',
+  'harman-aft-duo': 'projetos/harman-aft-duo/index.html',
 };
 
 export default defineConfig({

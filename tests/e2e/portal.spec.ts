@@ -78,11 +78,24 @@ test('a client card opens its projects in the order of projetos.json, and "back"
 });
 
 test('a client with no project yet opens an empty client area', async ({ page }) => {
+  // every client has a project now: take Harman's out of the list to see the empty area
+  await page.route('**/projetos.json', async route => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, json: ((await r.json()) as P[]).filter(p => p.client !== 'Harman') });
+  });
   await page.goto('/');
   await page.locator('a.client-card', { hasText: 'Harman' }).click();
   await expect(page).toHaveURL(/\?cliente=harman$/);
   await expect(page.locator('.state h2')).toHaveText('Nenhum projeto de Harman publicado ainda');
   if (process.env.MF_SHOTS) await page.screenshot({ path: `${process.env.MF_SHOTS}/portal-harman.png` });
+});
+
+test('the Harman card opens the AFT DUO proposal', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('a.client-card', { hasText: 'Harman' }).click();
+  await expect(page).toHaveURL(/\?cliente=harman$/);
+  await expect(page.locator('article.card h2')).toHaveText(['AFT DUO']);
+  await expect(page.locator('article.card a[href*="projetos/harman-aft-duo"]').first()).toBeVisible();
 });
 
 test('the search on the client cards looks in every client\'s projects', async ({ page }) => {

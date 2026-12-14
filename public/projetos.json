@@ -165,5 +165,17 @@
     "cover": "capas/grid-eparts.png",
     "url": "projetos/grid-eparts/",
     "updatedAt": "2026-12-14"
+  },
+  {
+    "id": "harman-aft-duo",
+    "client": "Harman",
+    "name": "AFT DUO",
+    "status": "estudo",
+    "description": "Proposta preliminar (Rev. 06) para o teste funcional AFT de módulos automotivos no posto FA-05. Um robô no centro de uma célula protegida (NR-12) carrega e descarrega os dois testadores AFT existentes, face a face: o módulo chega deitado pela esteira, tem o serial lido e entra em pé no socket do testador A. Na primeira falha, o mesmo módulo é retestado no testador B, como pede a instrução do posto; aprovado segue pela esteira de saída OK, e duas falhas vão para a bandeja NOK. Cada tentativa fica registrada por serial. Mostra vazão, retestes, ocupação dos testadores e do robô e compara o fluxo da proposta (B só retesta) com os dois testadores fazendo o primeiro teste. Tempo de teste, taxas de falha e medidas provisórios, até a HARMAN enviar os logs A/B.",
+    "metrics": { "uph": "≈ 95 módulos/h", "robots": "1× UR10e (cobot)", "models": "Módulo AFT automotivo", "stations": "2 testadores · 4 sockets" },
+    "metricLabels": { "uph": "Vazão (estimada)", "robots": "Robô", "models": "Produto", "stations": "Teste" },
+    "cover": "capas/harman-aft-duo.png",
+    "url": "projetos/harman-aft-duo/",
+    "updatedAt": "2026-12-14"
   }
 ]
