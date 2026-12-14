@@ -90,13 +90,15 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     parent.add(at(box(w, h, d, mat), x, y, z));
     obstacles.push(obstacleBox(name, x, y, z, w, h, d));
   };
+  /** Flat on a surface: drawn in front of it, so the two never fight over depth (no shimmering stripes). */
+  const ON_TOP = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
   function plate(text: string, w: number, h: number, bg = '#ffffff', fg = '#0b2f55') {
     const [c, g] = mk(512, Math.max(32, Math.round((512 * h) / w)));
     g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
     g.strokeStyle = '#1b2430'; g.lineWidth = 6; g.strokeRect(3, 3, c.width - 6, c.height - 6);
     g.fillStyle = fg; g.font = `700 ${c.height * 0.55}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(text, c.width / 2, c.height * 0.54);
-    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: canvasTex(c) }));
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: canvasTex(c), ...ON_TOP }));
   }
   const lampMat = (c: number) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.05, roughness: 0.3 });
 
@@ -331,8 +333,8 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   scene.add(hmi);
   hmi.add(at(box(0.6, 1.4, 0.45, M.cabinet), 0, 0.7, 0));
   hmi.add(at(box(0.74, 0.45, 0.05, M.black), 0, 1.5, 0.2));
-  const hscr = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.405), new THREE.MeshBasicMaterial({ map: hTex, toneMapped: false }));
-  hscr.position.set(0, 1.5, 0.226);
+  const hscr = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.405), new THREE.MeshBasicMaterial({ map: hTex, toneMapped: false, ...ON_TOP }));
+  hscr.position.set(0, 1.5, 0.232);
   hmi.add(hscr);
   shadowify(hmi);
   obstacles.push(obstacleBox('IHM', -2.55, 0.85, 1.25, 0.9, 1.7, 0.9));
@@ -394,7 +396,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   sg.fillStyle = '#fff'; sg.fillRect(0, 0, 128, 48);
   sg.fillStyle = '#111'; for (let i = 0, x = 6; x < 122; i++) { const w = ((i * 7919) % 3) + 1; if (i % 2 === 0) sg.fillRect(x, 6, w * 1.6, 22); x += w * 1.6; }
   sg.font = `600 13px ${font}`; sg.fillText('SN', 6, 42);
-  const stickerMat = new THREE.MeshBasicMaterial({ map: canvasTex(sc) });
+  const stickerMat = new THREE.MeshBasicMaterial({ map: canvasTex(sc), ...ON_TOP });
   function makeModule(): THREE.Group {
     // long side along x, width along z, heat sink up (+y); origin at the centre
     const g = new THREE.Group(), { l, h, t, tab } = MOD;
