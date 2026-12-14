@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>HARMAN AFT DUO · Teste e reteste rastreável</title>
+<title>HARMAN Run-in + AFT · Teste automatizado rastreável</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
@@ -16,16 +16,16 @@
 <div id="app">
   <header class="bar">
     <a class="plaque" href="/" title="Voltar aos projetos">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/><path d="M5 9h3M5 15h3M16 9h3M16 15h3"/></svg>
-      <h1>AFT DUO</h1>
-      <p>Teste funcional e<br>reteste rastreável</p>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="5" height="14" rx="1"/><rect x="17" y="5" width="5" height="14" rx="1"/><rect x="8" y="2" width="8" height="5" rx="1"/><circle cx="12" cy="14" r="3"/></svg>
+      <h1>RUN-IN + AFT</h1>
+      <p>Teste automatizado<br>e rastreável · FA-05</p>
     </a>
     <div class="dock" role="toolbar" aria-label="Controles da cena">
       <div class="group" aria-label="Câmera">
         <button id="v-celula" aria-pressed="true" title="Vista geral da célula">Célula</button>
-        <button id="v-a" aria-pressed="false" title="Testador A, visto de dentro da célula">Testador A</button>
-        <button id="v-b" aria-pressed="false" title="Testador B, visto de dentro da célula">Testador B</button>
-        <button id="v-entrada" aria-pressed="false" title="Esteira de entrada e leitura do serial">Entrada</button>
+        <button id="v-runin" aria-pressed="false" title="Armário de Run-in R1, visto de dentro da célula">Run-in</button>
+        <button id="v-aft" aria-pressed="false" title="Bancada AFT com os 3 testadores, vista de dentro da célula">AFT</button>
+        <button id="v-entrada" aria-pressed="false" title="Esteiras de entrada e saída e a calha NOK">Entrada</button>
         <button id="v-cima" aria-pressed="false" title="Vista superior">De cima</button>
         <button id="v-tour" aria-pressed="false" title="Passeio automático pela cena">Tour</button>
       </div>
@@ -34,6 +34,7 @@
         <button id="b-speed" aria-pressed="false">1×</button>
       </div>
       <div class="group" aria-label="Exibição">
+        <button id="b-cage" aria-pressed="true" title="Mostra ou oculta a gaiola de proteção NR-12">Gaiola</button>
         <button id="b-labels" aria-pressed="false">Etiquetas</button>
         <button id="b-kpi" aria-pressed="true">Painel</button>
         <button id="b-shot" aria-pressed="false">Gerar PNG</button>
@@ -68,7 +69,7 @@
           <label class="chk" for="shot-labels"><input type="checkbox" id="shot-labels" checked> Etiquetas</label>
           <button type="submit" id="shot-go">Gerar imagem</button>
         </form>
-        <div class="shot-frame"><img id="shot" alt="Imagem renderizada da célula AFT DUO"></div>
+        <div class="shot-frame"><img id="shot" alt="Imagem renderizada da célula Run-in + AFT"></div>
         <div class="row">
           <p id="shot-info" class="shot-info" role="status"></p>
           <a id="shot-dl" class="shot-dl" hidden>Baixar PNG</a>
@@ -78,7 +79,7 @@
     </div>
   </div>
 
-  <aside class="kpi open" id="kpi" aria-label="Indicadores e parâmetros da célula AFT DUO">
+  <aside class="kpi open" id="kpi" aria-label="Indicadores e parâmetros da célula Run-in + AFT">
     <div class="tabs" role="tablist">
       <button id="tab-kpi" role="tab" aria-selected="true" aria-controls="pane-kpi">Indicadores</button>
       <button id="tab-par" role="tab" aria-selected="false" aria-controls="pane-par">Parâmetros</button>
@@ -92,63 +93,53 @@
         <div><b id="k-ok">0</b><span>Aprovados (saída OK)</span></div>
         <div><b id="k-nok">0</b><span>Segregados (NOK)</span></div>
       </div>
-      <p class="note" id="mode-note"></p>
 
-      <h3>Reteste</h3>
+      <h3>Capacidade por etapa</h3>
+      <table class="cells">
+        <thead><tr><th scope="col">Etapa</th><th scope="col">Capacidade</th><th scope="col">Ocupação</th></tr></thead>
+        <tbody id="cap-rows"></tbody>
+      </table>
+      <p class="note" id="cap-note"></p>
+
+      <h3>Reteste AFT</h3>
       <div class="grid small">
         <div><b id="k-first">—</b><span>Falha na 1ª tentativa</span></div>
-        <div><b id="k-retest">0</b><span>Retestes no testador oposto</span></div>
+        <div><b id="k-retest">0</b><span>Retestes em outro testador</span></div>
         <div><b id="k-recov">0</b><span>Aprovados no reteste</span></div>
-        <div><b id="k-nok2">0</b><span>Falharam 2 vezes (NOK)</span></div>
+        <div><b id="k-runin">0</b><span>NOK no Run-in</span></div>
       </div>
       <h3>O que a IA tentaria separar <small>(verdade simulada)</small></h3>
       <div class="grid small">
-        <div><b id="k-real">0</b><span>NOK com defeito real</span></div>
-        <div><b id="k-false">0</b><span>NOK por falha de contato (falso NOK)</span></div>
+        <div><b id="k-real">0</b><span>NOK do AFT com defeito real</span></div>
+        <div><b id="k-false">0</b><span>NOK do AFT por falha de contato (falso NOK)</span></div>
       </div>
-      <p class="note" id="ai-note"></p>
-
-      <h3>Ocupação</h3>
-      <table class="cells">
-        <thead><tr><th scope="col">Recurso</th><th scope="col">Ocupação</th><th scope="col">Estado</th></tr></thead>
-        <tbody id="use-rows"></tbody>
-      </table>
+      <p class="note">Hoje a regra é fixa: duas falhas no AFT = NOK. Os logs com serial podem ajudar a separar falha de contato de defeito real. A IA só sugere a causa; a regra da Qualidade é que libera a peça.</p>
 
       <h3>Rastreabilidade por serial</h3>
       <table class="cells trace">
-        <thead><tr><th scope="col">Serial</th><th scope="col">1ª</th><th scope="col">2ª</th><th scope="col">Destino</th></tr></thead>
+        <thead><tr><th scope="col">Serial</th><th scope="col">Run-in</th><th scope="col">AFT 1ª</th><th scope="col">AFT 2ª</th><th scope="col">Destino</th></tr></thead>
         <tbody id="trace-rows"></tbody>
       </table>
     </section>
 
     <section id="pane-par" role="tabpanel" aria-labelledby="tab-par" hidden>
       <form id="params" class="params">
-        <p class="warn">Valores provisórios: tempo de teste, taxa de falha, divisão entre defeito real e falha de contato, medidas do módulo e dos testadores. Aguardam os dados da HARMAN (logs A/B do posto FA-05).</p>
+        <p class="warn">Valores provisórios: tempo de Run-in, tempo do teste AFT, taxas de falha e medidas do módulo, dos armários e dos testadores. Aguardam os dados da HARMAN.</p>
         <fieldset>
-          <legend>Fluxo</legend>
-          <label for="p-mode">Uso dos testadores</label>
-          <select id="p-mode">
-            <option value="dedicado">A testa, B só retesta (proposta)</option>
-            <option value="compartilhado">A e B testam; reteste no oposto</option>
-          </select>
-          <label for="p-sockets">Sockets por testador</label>
-          <select id="p-sockets">
-            <option value="2">2 (superior e inferior)</option>
-            <option value="1">1 (só o superior)</option>
-          </select>
+          <legend>Run-in</legend>
+          <div class="two">
+            <label>Tempo de Run-in (min)<input id="p-runin" type="number" min="1" max="600" step="1" inputmode="numeric"></label>
+            <label>Falha no Run-in (%)<input id="p-runin-fail" type="number" min="0" max="50" step="0.5" inputmode="decimal"></label>
+          </div>
         </fieldset>
         <fieldset>
-          <legend>Teste</legend>
+          <legend>AFT</legend>
           <div class="two">
-            <label>Tempo do teste AFT (s)<input id="p-test" type="number" min="5" max="600" step="1" inputmode="numeric"></label>
+            <label>Tempo do teste (s)<input id="p-test" type="number" min="5" max="600" step="1" inputmode="numeric"></label>
             <label>Falha na 1ª tentativa (%)<input id="p-fail" type="number" min="0" max="50" step="0.5" inputmode="decimal"></label>
           </div>
           <label>Das falhas, defeito real (%)<input id="p-real" type="number" min="0" max="100" step="1" inputmode="numeric"></label>
           <p class="hint">O defeito real falha sempre. A falha de contato pode passar no reteste, mas também pode se repetir (falso NOK).</p>
-        </fieldset>
-        <fieldset>
-          <legend>Entrada</legend>
-          <label>Intervalo entre módulos (s, 0 = contínua)<input id="p-arrival" type="number" min="0" max="600" step="1" inputmode="numeric"></label>
         </fieldset>
         <div class="actions">
           <button type="submit" id="p-apply">Aplicar e reiniciar a célula</button>
@@ -158,7 +149,7 @@
     </section>
 
     <footer>Arraste para girar · role para zoom · botão direito move<br><br>
-      Proposta preliminar (Rev. 06) para a HARMAN Brazil Automotive: célula robótica que carrega e descarrega os dois testadores AFT existentes, retesta no testador oposto após a primeira falha (instrução do posto FA-05), registra cada tentativa por serial e segrega os NOK. Perímetro protegido conforme a NR-12, a validar na apreciação de riscos. Cobot UR10e com a cinemática do ROS-Industrial universal_robot e modelos 3D originais (<a href="/licencas/LICENSE-UR10e.txt">licença BSD</a>). Medidas lidas de fotos e do layout. Estudo conceitual. <a href="/">Portal</a></footer>
+      Posto FA-05 da HARMAN Brazil Automotive: um robô fixo no centro atende os 2 armários de Run-in (20 posições) e os 3 testadores AFT (6 sockets). Na primeira falha do AFT, o módulo é retestado em outro testador (instrução do posto). Cada etapa fica registrada por serial e os NOK vão por calha a uma caixa trancada fora da gaiola. Gaiola fechada conforme a NR-12, a validar na apreciação de riscos. Cobot UR10e com a cinemática do ROS-Industrial universal_robot e modelos 3D originais (<a href="/licencas/LICENSE-UR10e.txt">licença BSD</a>). Medidas lidas de fotos e do layout. Estudo conceitual. <a href="/">Portal</a></footer>
   </aside>
 </div>
 <script type="module" src="/src/projects/harman-aft/main.ts"></script>

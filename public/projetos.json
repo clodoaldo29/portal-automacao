@@ -167,15 +167,15 @@
     "updatedAt": "2026-12-14"
   },
   {
-    "id": "harman-aft-duo",
+    "id": "harman-runin-aft",
     "client": "Harman",
-    "name": "AFT DUO",
+    "name": "Run-in + AFT",
     "status": "estudo",
-    "description": "Proposta preliminar (Rev. 06) para o teste funcional AFT de módulos automotivos no posto FA-05. Um robô no centro de uma célula protegida (NR-12) carrega e descarrega os dois testadores AFT existentes, face a face: o módulo chega deitado pela esteira, tem o serial lido e entra em pé no socket do testador A. Na primeira falha, o mesmo módulo é retestado no testador B, como pede a instrução do posto; aprovado segue pela esteira de saída OK, e duas falhas vão para a bandeja NOK. Cada tentativa fica registrada por serial. Mostra vazão, retestes, ocupação dos testadores e do robô e compara o fluxo da proposta (B só retesta) com os dois testadores fazendo o primeiro teste. Tempo de teste, taxas de falha e medidas provisórios, até a HARMAN enviar os logs A/B.",
-    "metrics": { "uph": "≈ 95 módulos/h", "robots": "1× UR10e (cobot)", "models": "Módulo AFT automotivo", "stations": "2 testadores · 4 sockets" },
+    "description": "Célula automatizada do posto FA-05 com todo o teste do módulo automotivo: os 2 armários de Run-in (20 posições) e os 3 testadores AFT (6 sockets), servidos por um único robô fixo no centro, sem trilho, dentro de uma gaiola NR-12 fechada (que pode ser ocultada para ver o interior). O módulo chega pela esteira, tem o serial lido, passa pelo Run-in e segue para o AFT; na primeira falha é retestado num testador diferente. Aprovados saem pela esteira OK; reprovados vão para a calha NOK, com caixa trancada fora da gaiola. Cada etapa fica registrada por serial. Mostra a vazão, o gargalo, a ocupação de cada etapa e do robô e os retestes. Tempos e taxas de falha provisórios, até a HARMAN enviar os logs.",
+    "metrics": { "uph": "≈ 39 módulos/h", "robots": "1× UR10e fixo (cobot)", "models": "Módulo AFT automotivo", "stations": "26 posições: 20 Run-in + 6 AFT" },
     "metricLabels": { "uph": "Vazão (estimada)", "robots": "Robô", "models": "Produto", "stations": "Teste" },
-    "cover": "capas/harman-aft-duo.png",
-    "url": "projetos/harman-aft-duo/",
+    "cover": "capas/harman-runin-aft.png",
+    "url": "projetos/harman-runin-aft/",
     "updatedAt": "2026-12-14"
   }
 ]

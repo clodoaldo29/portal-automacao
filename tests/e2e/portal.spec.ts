@@ -90,12 +90,12 @@ test('a client with no project yet opens an empty client area', async ({ page })
   if (process.env.MF_SHOTS) await page.screenshot({ path: `${process.env.MF_SHOTS}/portal-harman.png` });
 });
 
-test('the Harman card opens the AFT DUO proposal', async ({ page }) => {
+test('the Harman card opens the Run-in + AFT proposal', async ({ page }) => {
   await page.goto('/');
   await page.locator('a.client-card', { hasText: 'Harman' }).click();
   await expect(page).toHaveURL(/\?cliente=harman$/);
-  await expect(page.locator('article.card h2')).toHaveText(['AFT DUO']);
-  await expect(page.locator('article.card a[href*="projetos/harman-aft-duo"]').first()).toBeVisible();
+  await expect(page.locator('article.card h2')).toHaveText(['Run-in + AFT']);
+  await expect(page.locator('article.card a[href*="projetos/harman-runin-aft"]').first()).toBeVisible();
 });
 
 test('the search on the client cards looks in every client\'s projects', async ({ page }) => {

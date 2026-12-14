@@ -1,20 +1,20 @@
-// HARMAN AFT DUO · robotic cell for the AFT test with traceable retest. REAL SCALE (metres).
+// HARMAN Run-in + AFT · robotic cell for the whole test post (FA-05). REAL SCALE (metres).
 //
-// Modules come lying on the infeed belt (heat sink up) and pass the serial reader. A UR10e in the middle of the cell
-// picks a module from above with a parallel gripper (fingers on the short ends), turns the wrist 90° and pushes it,
-// standing, into a socket on the front of an AFT tester. Testers A and B face each other across the robot, with two
-// sockets each (upper and lower), as in the FA-05 post photos. When the robot is clear, the control starts the test.
-// Pass: the robot lays the module on the OK outfeed belt. First failure: the module goes to a socket on the OTHER
-// tester (FA-05 instruction). Second failure: the module goes to the NOK tray, which an operator empties through the
-// guarded hatch. Every attempt is recorded by serial.
+// One fixed UR10e in the middle (no linear track) serves 26 positions around it:
+// - the two Run-in cabinets (10 positions each: 2 columns × 5 rows, as in the photos), one on each side, facing it;
+// - the three AFT testers of the R1 AFT bench (2 sockets each), side by side as today, at the back.
+// Modules come lying on the infeed belt (heat sink up) and pass the serial reader. The robot picks a module from above
+// with a parallel gripper (fingers on the short ends), turns the wrist and pushes it, standing, into a Run-in position.
+// After Run-in it goes to an AFT socket. Pass: the OK outfeed belt. First AFT failure: retest on ANOTHER tester (FA-05
+// instruction). Second failure, or a Run-in failure: the NOK chute, which takes it to a locked bin outside the cage.
+// A fully closed NR-12 cage (mesh panels, interlocked door, light curtains at the belt passages) surrounds the cell.
 //
-// Layout rule: nothing but the testers' front faces is within reach of the gripper; the collision check
-// (sim/robots/collision.ts) confirms the arm, the gripper and the module never touch anything.
+// Layout rule: the gripper only enters the station windows; the collision check (sim/robots/collision.ts) confirms
+// the arm, the gripper and the module never touch anything.
 //
-// PROVISIONAL: module and tester sizes are read from photos and the layout drawing; test time and failure rates are
-// placeholders until HARMAN confirms them.
+// PROVISIONAL: module, tester and cabinet sizes are read from photos and the layout drawing; Run-in time, test time
+// and failure rates are placeholders until HARMAN confirms them.
 import * as THREE from 'three';
-import { createAndons } from '../../sim/andon';
 import { buildConveyor } from '../../sim/conveyor';
 import { createRng } from '../../sim/des';
 import { at, box, canvasTex, cyl, mk, shadowify, std } from '../../sim/kit';
@@ -24,60 +24,62 @@ import { LED, makeCobot, poseAt, solve, upgradeArm, urTrack } from '../../sim/ro
 import { UR10E } from '../../sim/robots/ur-kinematics';
 import { runSeq, type Pose, type Step } from '../../sim/sequencer';
 import { Track, line } from '../../sim/track';
-import { DEFAULT_AFT, firstTesters, maxFirstTests, newUnit, other, testPasses, type AftParams, type TesterId } from './logic';
+import { DEFAULT_AFT, maxFirstTests, newUnit, testPasses, type AftParams } from './logic';
 
 // ---------- layout ----------
 const ROBOT = { x: 0, z: 0, ped: 0.75 };
-/** Distance from the robot axis to the testers' front faces (A at −z, B at +z). */
-const FACE = 0.85;
-/** AFT tester on its bench: body w × h × depth, socket cavity depth behind the front panel. */
-const TESTER = { w: 0.5, depth: 0.5, bench: 0.78, h: 0.72, cavity: 0.1 };
-/** Socket windows on the front panel (upper, lower), centre heights. */
-const WIN = { w: 0.36, h: 0.24 };
-const SOCK_Y = [1.28, 0.98] as const;
-/** AFT module (aluminium heat sink, cover and board): length (between the tabs' ends: + 2 × tab), width, thickness. */
+/** AFT module (aluminium heat sink, cover and board): length (+ 2 tabs), width, thickness. */
 export const MOD = { l: 0.26, h: 0.17, t: 0.06, tab: 0.027 };
-/** Module centre in the socket: 5 mm behind the front face. */
-const SEAT = FACE + 0.005 + MOD.t / 2;
-/** Flange → grip point (module centre) along the tool axis; approach distance in front of the socket. */
+/** Module centre in a socket / Run-in position: 5 mm behind the front face. */
+const SEAT_IN = 0.005 + MOD.t / 2;
+/** Flange → grip point (module centre) along the tool axis; approach distance in front of a window. */
 const GRIP_D = 0.2, APPROACH = 0.1;
-const IN = { x0: -2.5, x1: -0.55, z: 0, top: 0.85, pick: -0.75, scan: -1.2, speed: 0.22, w: 0.36 };
-const OUT = { x0: 0.55, x1: 2.5, z: 0, top: 0.85, place: 0.75, speed: 0.3, w: 0.36 };
-/** NOK tray: three places along z, emptied by the operator through the hatch when full. */
-const NOK = { x: 0.55, z: [0.38, 0.57, 0.76] as const, top: 0.72, w: 0.42, d: 0.6, wait: 20 };
-/** Guarded perimeter (NR-12): fence half sizes, interlocked door on the +z side. */
-const FENCE = { x: 1.6, z: 1.6, door: [0.55, 1.35] as const };
+/** AFT bench (R1 AFT, 1.44 m for 3 testers) at the back (−z), front faces FACE_A from the robot axis. */
+const FACE_A = 0.85;
+const TESTER = { w: 0.48, depth: 0.5, bench: 0.78, h: 0.72, cavity: 0.1, win: { w: 0.36, h: 0.24 }, rows: [1.28, 0.98] };
+const TESTERS = [{ id: 'A', x: -0.48 }, { id: 'B', x: 0 }, { id: 'C', x: 0.48 }] as const;
+/** Run-in cabinets on both sides (±x), front faces FACE_R from the robot axis; 2 columns × 5 rows of positions. */
+const FACE_R = 0.8;
+const RUNIN = { w: 0.97, depth: 0.9, h: 2.05, front: [0.45, 1.86] as const, cavity: 0.1, win: { w: 0.36, h: 0.2 }, cols: [0.22, -0.22], rows: [1.66, 1.43, 1.2, 0.89, 0.66] };
+/** Belts run along z toward the front of the cell (+z); the NOK chute between them. */
+const IN = { x: -0.45, z0: 2.6, z1: 0.55, top: 0.85, pick: 0.75, scan: 1.3, speed: 0.22, w: 0.36 };
+const OUT = { x: 0.45, z0: 0.55, z1: 2.6, top: 0.85, place: 0.75, speed: 0.3, w: 0.36 };
+const CHUTE = { x: 0, z0: 0.55, z1: 0.95, top: 0.85, end: 1.75, bin: 1.95, w: 0.4 };
+/** NR-12 cage: half width, back and front planes, height; door on the front (+z) side. */
+const CAGE = { x: 1.95, zb: -1.65, zf: 1.6, h: 2.0, door: [-1.75, -0.95] as const };
 /** Robot travel: tool radius when turning, flange height while turning. */
 const TUCK = 0.4, SAFE = 1.32;
 let IK_ITERS = 10;
 export const setIkIters = (n: number) => { IK_ITERS = n; };
 
 export interface AftStats {
-  t: number; loaded: number; ok: number; nok: number; scans: number;
-  firstTests: number; firstFails: number; retests: number; recovered: number;
-  /** Simulated truth (not known to the cell): NOK modules that were good (contact failure twice), real defects. */
+  t: number; loaded: number; ok: number; nok: number; nokRunin: number; scans: number;
+  runinDone: number; firstTests: number; firstFails: number; retests: number; recovered: number;
+  /** Simulated truth (not known to the cell): AFT NOK that were good (contact failure twice), real defects. */
   falseNok: number; realNok: number;
-  robotT: number; testT: Record<TesterId, number>; interventions: number; nokWaitT: number;
+  robotT: number; runinT: number; aftT: number;
   maxIkErr: number; minClear: number; minClearAt: string;
 }
 const newStats = (): AftStats => ({
-  t: 0, loaded: 0, ok: 0, nok: 0, scans: 0, firstTests: 0, firstFails: 0, retests: 0, recovered: 0, falseNok: 0, realNok: 0,
-  robotT: 0, testT: { A: 0, B: 0 }, interventions: 0, nokWaitT: 0, maxIkErr: 0, minClear: Infinity, minClearAt: '',
+  t: 0, loaded: 0, ok: 0, nok: 0, nokRunin: 0, scans: 0, runinDone: 0, firstTests: 0, firstFails: 0, retests: 0, recovered: 0,
+  falseNok: 0, realNok: 0, robotT: 0, runinT: 0, aftT: 0, maxIkErr: 0, minClear: Infinity, minClearAt: '',
 });
-export const modulesPerHour = (s: AftStats) => (s.t > 180 && s.ok + s.nok >= 3 ? ((s.ok + s.nok) / s.t) * 3600 : null);
+export const modulesPerHour = (s: AftStats) => (s.t > 300 && s.ok + s.nok >= 3 ? ((s.ok + s.nok) / s.t) * 3600 : null);
 
 interface Attempt { sock: string; pass: boolean }
-interface Unit { obj: THREE.Group; sn: string; defect: boolean; attempts: Attempt[]; x: number; scanned: boolean }
-type SockState = 'free' | 'reserved' | 'seated' | 'testing' | 'done' | 'picking';
-interface Socket {
-  id: string; tester: TesterId; idx: 0 | 1; sign: -1 | 1; y: number;
-  state: SockState; unit: Unit | null; t: number; firstLoad: boolean;
-  lamps: { fail: THREE.MeshStandardMaterial; pass: THREE.MeshStandardMaterial; run: THREE.MeshStandardMaterial };
+interface Unit { obj: THREE.Group; sn: string; defect: boolean; runinFail: boolean; runin: string; attempts: Attempt[]; z: number; scanned: boolean }
+type SlotState = 'free' | 'reserved' | 'seated' | 'testing' | 'done' | 'picking';
+interface Slot {
+  id: string; kind: 'runin' | 'aft'; group: string;
+  /** Seat (module centre) in world, insertion direction (into the station). */
+  g: THREE.Vector3; n: THREE.Vector3;
+  state: SlotState; unit: Unit | null; t: number; firstLoad: boolean;
+  show: (s: Slot) => void;
 }
-export interface TraceRow { sn: string; a1: string; a2: string; dest: 'OK' | 'NOK' }
+export interface TraceRow { sn: string; ri: string; a1: string; a2: string; dest: 'OK' | 'NOK' }
 
-/** Serial label of the HMI and the module sticker. */
 const serial = (n: number) => `HB26-${String(41000 + n).padStart(6, '0')}`;
+const wrapNear = (a: number, ref: number) => a + 2 * Math.PI * Math.round((ref - a) / (2 * Math.PI));
 
 export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   const params: AftParams = { ...DEFAULT_AFT };
@@ -88,171 +90,258 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     parent.add(at(box(w, h, d, mat), x, y, z));
     obstacles.push(obstacleBox(name, x, y, z, w, h, d));
   };
-
-  // ---------- AFT testers (front panel with two socket windows, LED panel, bench, monitor) ----------
-  const sockets: Socket[] = [];
-  function lampMat(c: number) { return new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.05, roughness: 0.3 }); }
-  function plate(text: string, w: number, h: number) {
-    const [c, g] = mk(512, Math.round((512 * h) / w));
-    g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+  function plate(text: string, w: number, h: number, bg = '#ffffff', fg = '#0b2f55') {
+    const [c, g] = mk(512, Math.max(32, Math.round((512 * h) / w)));
+    g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
     g.strokeStyle = '#1b2430'; g.lineWidth = 6; g.strokeRect(3, 3, c.width - 6, c.height - 6);
-    g.fillStyle = '#0b2f55'; g.font = `700 ${c.height * 0.55}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = fg; g.font = `700 ${c.height * 0.55}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(text, c.width / 2, c.height * 0.54);
     return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: canvasTex(c) }));
   }
-  function makeTester(id: TesterId, sign: -1 | 1) {
-    // local frame: front face at z = 0 facing +z (toward the robot), body toward −z; the group turns B round
+  const lampMat = (c: number) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.05, roughness: 0.3 });
+
+  // ---------- stations: a front panel with windows (cavities behind them), the body behind ----------
+  const slots: Slot[] = [];
+  /**
+   * Station whose front face is at world (x, z), turned by ry (local +z points to the robot). Front panel from y0 to
+   * y1 with windows in columns `cols` (local x) and rows `rows` (y). Returns the group and a `part` helper (local box →
+   * world obstacle).
+   */
+  function station(name: string, x: number, z: number, ry: number, o: { w: number; depth: number; y0: number; y1: number; cavity: number; win: { w: number; h: number }; cols: number[]; rows: number[] }) {
     const g = new THREE.Group();
-    g.position.set(0, 0, sign * FACE);
-    g.rotation.y = sign === -1 ? 0 : Math.PI;
+    g.position.set(x, 0, z);
+    g.rotation.y = ry;
     scene.add(g);
-    const toWorld = (lx: number, lz: number): [number, number] => (sign === -1 ? [lx, lz - FACE] : [-lx, FACE - lz]);
-    const part = (name: string, lx: number, y: number, lz: number, w: number, h: number, d: number, mat: THREE.Material) => {
+    g.updateMatrixWorld(true);
+    const part = (pname: string, lx: number, y: number, lz: number, w: number, h: number, d: number, mat: THREE.Material) => {
       g.add(at(box(w, h, d, mat), lx, y, lz));
-      const [x, z] = toWorld(lx, lz);
-      obstacles.push(obstacleBox(name, x, y, z, w, h, d));
+      const b = new THREE.Box3(new THREE.Vector3(lx - w / 2, y - h / 2, lz - d / 2), new THREE.Vector3(lx + w / 2, y + h / 2, lz + d / 2)).applyMatrix4(g.matrixWorld);
+      obstacles.push({ name: pname, box: b });
     };
-    const { w, h, bench, cavity, depth } = TESTER, top = bench + h;
-    // bench cabinet (front flush with the tester), feet and the warning plate
-    part('bancada do testador', 0, (bench - 0.006) / 2, -0.3, 0.62, bench - 0.006, 0.6, M.cabinet);
-    g.add(at(box(0.2, 0.06, 0.004, M.yellow), 0.16, bench - 0.14, 0.002));
-    // body behind the socket cavities
-    part(`testador ${id}`, 0, bench + h / 2, -cavity - (depth - cavity) / 2, w, h, depth - cavity, white);
-    // front panel: bars around the two windows (the cavities behind them stay open for the module and the fingers)
-    const wx = WIN.w / 2, lo = SOCK_Y[1] - WIN.h / 2, loTop = SOCK_Y[1] + WIN.h / 2, up = SOCK_Y[0] - WIN.h / 2, upTop = SOCK_Y[0] + WIN.h / 2;
-    const side = (w - WIN.w) / 2;
-    part(`painel do testador ${id}`, -(wx + side / 2), bench + h / 2, -cavity / 2, side, h, cavity, white);
-    part(`painel do testador ${id}`, wx + side / 2, bench + h / 2, -cavity / 2, side, h, cavity, white);
-    part(`painel do testador ${id}`, 0, (bench + lo) / 2, -cavity / 2, WIN.w, lo - bench, cavity, white);
-    part(`painel do testador ${id}`, 0, (loTop + up) / 2, -cavity / 2, WIN.w, up - loTop, cavity, white);
-    part(`painel do testador ${id}`, 0, (upTop + top) / 2, -cavity / 2, WIN.w, top - upTop, cavity, white);
-    // window trims, back plate with connectors and the guide rails of each socket
-    ([0, 1] as const).forEach(idx => {
-      const y = SOCK_Y[idx];
-      for (const s of [-1, 1]) g.add(at(box(0.012, WIN.h + 0.024, 0.006, frameBlack), s * (wx + 0.006), y, 0.003));
-      for (const s of [-1, 1]) g.add(at(box(WIN.w + 0.024, 0.012, 0.006, frameBlack), 0, y + s * (WIN.h / 2 + 0.006), 0.003));
-      g.add(at(box(WIN.w, WIN.h, 0.004, frameBlack), 0, y, -cavity + 0.002));
-      for (const cx of [-0.07, 0, 0.07]) g.add(at(box(0.05, 0.035, 0.022, std(0x2b2f36, 0.3, 0.5)), cx, y - 0.02, -cavity + 0.015));
-      g.add(at(box(0.04, 0.022, 0.022, std(0xc8a24a, 0.6, 0.35)), 0.11, y + 0.04, -cavity + 0.015));
-      for (const s of [-1, 1]) g.add(at(box(0.018, WIN.h - 0.03, cavity - 0.01, M.aluDark), s * (wx - 0.009), y, -cavity / 2));
-      // LED panel to the right of the window: FAIL, PASS, RUN and the RELEASE button, as on the real tester
-      const px = wx + side / 2;
-      g.add(at(box(0.045, 0.2, 0.006, panelBlue), px, y, 0.003));
-      const fail = lampMat(0xef4444), pass = lampMat(0x22c55e), run = lampMat(0xf5b301);
-      [fail, pass, run].forEach((m, i) => g.add(at(box(0.022, 0.012, 0.006, m), px, y - 0.005 - i * 0.03, 0.007)));
-      g.add(at(cyl(0.012, 0.012, 0.01, M.black, 14), px, y + 0.07, 0.008).rotateX(Math.PI / 2));
-      sockets.push({ id: `${id}${idx + 1}`, tester: id, idx, sign, y, state: 'free', unit: null, t: 0, firstLoad: false, lamps: { fail, pass, run } });
-    });
-    // name plate on the top bar, socket numbers
-    const p = plate(`TESTADOR ${id} · AFT`, 0.3, 0.05);
-    p.position.set(0, (upTop + top) / 2 + 0.005, 0.004);
-    g.add(p);
-    ([0, 1] as const).forEach(idx => { const n = plate(`${id}${idx + 1}`, 0.05, 0.035); n.position.set(wx + side / 2, SOCK_Y[idx] + 0.105, 0.007); g.add(n); });
-    // monitor on a post behind the tester
-    part('monitor do testador', 0.1, top + 0.25, -depth + 0.05, 0.04, 0.5, 0.04, M.aluDark);
-    part('monitor do testador', 0.1, top + 0.5, -depth + 0.1, 0.5, 0.3, 0.03, M.black);
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.26), new THREE.MeshBasicMaterial({ color: 0x1f8a3a, toneMapped: false }));
-    scr.position.set(0.1, top + 0.5, -depth + 0.116);
-    g.add(scr);
-    shadowify(g);
+    const { w, depth, y0, y1, cavity, win } = o, hh = y1 - y0;
+    part(name, 0, (y0 + y1) / 2, -cavity - (depth - cavity) / 2, w, hh, depth - cavity, white); // body behind the cavities
+    // vertical bars: outside and between the window columns
+    const cols = [...o.cols].sort((a, b) => a - b), edges = [-w / 2, ...cols.flatMap(c => [c - win.w / 2, c + win.w / 2]), w / 2];
+    for (let i = 0; i < edges.length; i += 2) {
+      const a = edges[i], b = edges[i + 1];
+      if (b - a > 0.002) part(`painel ${name}`, (a + b) / 2, (y0 + y1) / 2, -cavity / 2, b - a, hh, cavity, white);
+    }
+    // horizontal bars in each column: below, between and above the windows
+    const rows = [...o.rows].sort((a, b) => a - b), ys = [y0, ...rows.flatMap(r => [r - win.h / 2, r + win.h / 2]), y1];
+    for (const c of cols) for (let i = 0; i < ys.length; i += 2) {
+      const a = ys[i], b = ys[i + 1];
+      if (b - a > 0.002) part(`painel ${name}`, c, (a + b) / 2, -cavity / 2, win.w, b - a, cavity, white);
+    }
+    // window trims, back plate with connectors and the guide rails of each window
+    for (const c of cols) for (const r of rows) {
+      for (const s of [-1, 1]) g.add(at(box(0.012, win.h + 0.024, 0.006, frameBlack), c + s * (win.w / 2 + 0.006), r, 0.003));
+      for (const s of [-1, 1]) g.add(at(box(win.w + 0.024, 0.012, 0.006, frameBlack), c, r + s * (win.h / 2 + 0.006), 0.003));
+      g.add(at(box(win.w, win.h, 0.004, frameBlack), c, r, -cavity + 0.002));
+      for (const cx of [-0.07, 0, 0.07]) g.add(at(box(0.05, 0.035, 0.022, std(0x2b2f36, 0.3, 0.5)), c + cx, r - 0.02, -cavity + 0.015));
+      for (const s of [-1, 1]) g.add(at(box(0.018, win.h - 0.03, cavity - 0.01, M.aluDark), c + s * (win.w / 2 - 0.009), r, -cavity / 2));
+    }
+    const seat = (c: number, r: number) => g.localToWorld(new THREE.Vector3(c, r, -SEAT_IN));
+    const inward = new THREE.Vector3(0, 0, -1).transformDirection(g.matrixWorld);
+    return { g, part, seat, inward };
   }
-  makeTester('A', -1);
-  makeTester('B', 1);
-  const sockById = (id: string) => sockets.find(s => s.id === id)!;
 
-  // ---------- infeed belt, serial reader, stopper ----------
-  const inTex = buildConveyor(scene, M, new Track([line(IN.x0, IN.z, IN.x1, IN.z)], false), IN.w, IN.top);
-  // belt and guides: the module rests 5 mm over the obstacle top (it is lifted by the gripper from there)
-  obstacles.push(obstacleBox('esteira de entrada', (IN.x0 + IN.x1) / 2, (IN.top - 0.005) / 2, IN.z, IN.x1 - IN.x0, IN.top - 0.005, IN.w + 0.1));
-  for (const s of [-1, 1]) obstacles.push(obstacleBox('guia da esteira de entrada', (IN.x0 + IN.x1) / 2, IN.top + 0.02, IN.z + s * (IN.w / 2 + 0.03), IN.x1 - IN.x0, 0.05, 0.05));
-  solid('batente da entrada', IN.pick + MOD.h / 2 + 0.022, IN.top + 0.02, IN.z, 0.02, 0.03, IN.w - 0.04, M.yellow);
-  for (const s of [-1, 1]) solid('leitor de serial', IN.scan, IN.top + 0.3, IN.z + s * 0.27, 0.05, 0.6, 0.05, M.alu);
-  solid('leitor de serial', IN.scan, IN.top + 0.6, IN.z, 0.07, 0.05, 0.6, M.alu);
-  scene.add(at(box(0.09, 0.07, 0.1, M.dark), IN.scan, IN.top + 0.54, IN.z));
-  const scanBeam = new THREE.Mesh(new THREE.PlaneGeometry(0.004, 0.3), new THREE.MeshBasicMaterial({ color: 0xff2d2d, toneMapped: false }));
-  scanBeam.rotation.x = -Math.PI / 2;
-  scanBeam.position.set(IN.scan, IN.top + MOD.t + 0.004, IN.z);
-  scanBeam.visible = false;
-  scene.add(scanBeam);
+  // AFT testers (bench, LED panel FAIL / PASS / RUN and RELEASE button next to each socket, monitor)
+  for (const T of TESTERS) {
+    const { w, depth, bench, h, cavity, win, rows } = TESTER, top = bench + h;
+    const st = station(`testador ${T.id}`, T.x, -FACE_A, 0, { w, depth, y0: bench, y1: top, cavity, win, cols: [0], rows });
+    st.part('bancada AFT', 0, (bench - 0.006) / 2, -0.3, w - 0.004, bench - 0.006, 0.6, M.cabinet);
+    st.g.add(at(box(0.2, 0.06, 0.004, M.yellow), 0.1, bench - 0.14, 0.002));
+    rows.forEach((y, idx) => {
+      const px = win.w / 2 + (w - win.w) / 4;
+      st.g.add(at(box(0.04, 0.2, 0.006, panelBlue), px, y, 0.003));
+      const fail = lampMat(0xef4444), pass = lampMat(0x22c55e), run = lampMat(0xf5b301);
+      [fail, pass, run].forEach((m, i) => st.g.add(at(box(0.02, 0.012, 0.006, m), px, y - 0.005 - i * 0.03, 0.007)));
+      st.g.add(at(cyl(0.011, 0.011, 0.01, M.black, 14), px, y + 0.07, 0.008).rotateX(Math.PI / 2));
+      const n = plate(`${T.id}${idx + 1}`, 0.04, 0.03);
+      n.position.set(px, y + 0.104, 0.007);
+      st.g.add(n);
+      slots.push({
+        id: `${T.id}${idx + 1}`, kind: 'aft', group: T.id, g: st.seat(0, y), n: st.inward, state: 'free', unit: null, t: 0, firstLoad: false,
+        show: s => {
+          const last = s.unit?.attempts[s.unit.attempts.length - 1], shown = s.state === 'done' || s.state === 'picking';
+          run.emissiveIntensity = s.state === 'testing' ? 1.4 : 0.05;
+          pass.emissiveIntensity = shown && last?.pass ? 1.8 : 0.05;
+          fail.emissiveIntensity = shown && last && !last.pass ? 1.8 : 0.05;
+        },
+      });
+    });
+    const p = plate(`AFT ${T.id}`, 0.16, 0.045);
+    p.position.set(-0.08, (rows[0] + win.h / 2 + top) / 2 + 0.004, 0.004);
+    st.g.add(p);
+    st.part('monitor AFT', 0.1, top + 0.25, -depth + 0.05, 0.04, 0.5, 0.04, M.aluDark);
+    st.part('monitor AFT', 0.1, top + 0.5, -depth + 0.1, 0.44, 0.28, 0.03, M.black);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.24), new THREE.MeshBasicMaterial({ color: 0x1f8a3a, toneMapped: false }));
+    scr.position.set(0.1, top + 0.5, -depth + 0.117);
+    st.g.add(scr);
+    shadowify(st.g);
+  }
 
-  // ---------- OK outfeed belt ----------
-  const outTex = buildConveyor(scene, M, new Track([line(OUT.x0, OUT.z, OUT.x1, OUT.z)], false), OUT.w, OUT.top);
-  obstacles.push(obstacleBox('esteira de saída OK', (OUT.x0 + OUT.x1) / 2, (OUT.top - 0.005) / 2, OUT.z, OUT.x1 - OUT.x0, OUT.top - 0.005, OUT.w + 0.1));
-  for (const s of [-1, 1]) obstacles.push(obstacleBox('guia da esteira de saída OK', (OUT.x0 + OUT.x1) / 2, OUT.top + 0.02, OUT.z + s * (OUT.w / 2 + 0.03), OUT.x1 - OUT.x0, 0.05, 0.05));
+  // Run-in cabinets (base, front panel with 10 positions, status LED under each, top box with displays, monitor)
+  ([['R1', -1], ['R2', 1]] as const).forEach(([id, side]) => {
+    const { w, depth, h, front, cavity, win, cols, rows } = RUNIN;
+    const st = station(`Run-in ${id}`, side * FACE_R, 0, side === -1 ? Math.PI / 2 : -Math.PI / 2, { w, depth, y0: front[0], y1: front[1], cavity, win, cols, rows });
+    st.part(`Run-in ${id}`, 0, (front[0] - 0.004) / 2, -depth / 2, w, front[0] - 0.004, depth, M.cabinet);
+    st.part(`Run-in ${id}`, 0, (front[1] + h) / 2 + 0.002, -depth / 2, w, h - front[1] - 0.004, depth, M.cabinet);
+    st.g.add(at(box(w * 0.9, 0.02, 0.004, M.yellow), 0, front[0] - 0.08, 0.002));
+    for (const [dx, txt] of [[-0.3, '45'], [-0.15, '30']] as const) {
+      const d = plate(txt, 0.09, 0.045, '#111', '#ff3b30');
+      d.position.set(dx, front[1] + 0.09, 0.004);
+      st.g.add(d);
+    }
+    const name = plate(`RUN-IN ${id}`, 0.3, 0.06);
+    name.position.set(0.2, front[1] + 0.09, 0.004);
+    st.g.add(name);
+    let k = 0;
+    for (const c of cols) for (const r of rows) {
+      k++;
+      const led = new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0x000000, emissiveIntensity: 1.3, roughness: 0.4 });
+      st.g.add(at(box(0.12, 0.01, 0.006, led), c, r - win.h / 2 - 0.015, 0.004));
+      const num = plate(String(k), 0.03, 0.026);
+      num.position.set(c - win.w / 2 + 0.03, r + win.h / 2 + 0.014, 0.004);
+      st.g.add(num);
+      slots.push({
+        id: `${id}-${String(k).padStart(2, '0')}`, kind: 'runin', group: id, g: st.seat(c, r), n: st.inward, state: 'free', unit: null, t: 0, firstLoad: false,
+        show: s => {
+          const col = s.state === 'testing' ? 0x22c55e : s.state === 'done' || s.state === 'picking' ? (s.unit?.runinFail ? 0xef4444 : 0x3b82f6) : 0x000000;
+          led.emissive.setHex(col);
+        },
+      });
+    }
+    st.part('monitor Run-in', -0.2, h + 0.2, -depth / 2, 0.04, 0.4, 0.04, M.aluDark);
+    st.part('monitor Run-in', -0.2, h + 0.42, -depth / 2 + 0.05, 0.44, 0.27, 0.03, M.black);
+    shadowify(st.g);
+  });
+  const aftSlots = slots.filter(s => s.kind === 'aft'), runinSlots = slots.filter(s => s.kind === 'runin');
+
+  // ---------- belts, serial reader, stoppers, NOK chute and locked bin ----------
+  const inTex = buildConveyor(scene, M, new Track([line(IN.x, IN.z0, IN.x, IN.z1)], false), IN.w, IN.top);
+  const outTex = buildConveyor(scene, M, new Track([line(OUT.x, OUT.z0, OUT.x, OUT.z1)], false), OUT.w, OUT.top);
+  for (const [nm, B] of [['esteira de entrada', IN], ['esteira de saída OK', OUT]] as const) {
+    const z0 = Math.min(B.z0, B.z1), z1 = Math.max(B.z0, B.z1);
+    // the module rests 5 mm over the obstacle top (it is lifted by the gripper from there)
+    obstacles.push(obstacleBox(nm, B.x, (B.top - 0.005) / 2, (z0 + z1) / 2, B.w + 0.1, B.top - 0.005, z1 - z0));
+    for (const s of [-1, 1]) obstacles.push(obstacleBox(`guia da ${nm}`, B.x + s * (B.w / 2 + 0.03), B.top + 0.02, (z0 + z1) / 2, 0.05, 0.05, z1 - z0));
+  }
+  solid('batente da entrada', IN.x, IN.top + 0.02, IN.pick - MOD.h / 2 - 0.022, IN.w - 0.04, 0.03, 0.02, M.yellow);
+  for (const s of [-1, 1]) solid('leitor de serial', IN.x + s * 0.27, IN.top + 0.3, IN.scan, 0.05, 0.6, 0.05, M.alu);
+  solid('leitor de serial', IN.x, IN.top + 0.6, IN.scan, 0.6, 0.05, 0.07, M.alu);
+  scene.add(at(box(0.1, 0.07, 0.09, M.dark), IN.x, IN.top + 0.54, IN.scan));
   const okSign = plate('SAÍDA OK', 0.24, 0.06);
-  okSign.position.set(OUT.x1 - 0.5, OUT.top - 0.08, OUT.z + OUT.w / 2 + 0.062);
+  okSign.position.set(OUT.x + OUT.w / 2 + 0.062, OUT.top - 0.08, 1.4);
+  okSign.rotation.y = Math.PI / 2;
   scene.add(okSign);
+  // chute: flat entry where the robot lays the module, then a slope through the cage to the locked bin
+  const red = std(0xc93636, 0.1, 0.5), chuteMat = std(0x8d939b, 0.6, 0.35);
+  const cz = (CHUTE.z0 + CHUTE.z1) / 2;
+  solid('calha NOK', CHUTE.x, (CHUTE.top - 0.005) / 2, cz, CHUTE.w, CHUTE.top - 0.005, CHUTE.z1 - CHUTE.z0, M.cabinet);
+  for (const s of [-1, 1]) solid('calha NOK', CHUTE.x + s * (CHUTE.w / 2 - 0.0075), CHUTE.top + 0.02, cz, 0.015, 0.04, CHUTE.z1 - CHUTE.z0, red);
+  const slopeLen = Math.hypot(CHUTE.end - CHUTE.z1, CHUTE.top - 0.55), slopeA = Math.atan2(CHUTE.top - 0.55, CHUTE.end - CHUTE.z1);
+  const slope = new THREE.Group();
+  slope.position.set(CHUTE.x, (CHUTE.top + 0.55) / 2 - 0.005, (CHUTE.z1 + CHUTE.end) / 2);
+  slope.rotation.x = slopeA;
+  slope.add(at(box(CHUTE.w, 0.01, slopeLen, chuteMat), 0, 0, 0));
+  for (const s of [-1, 1]) slope.add(at(box(0.015, 0.05, slopeLen, red), s * (CHUTE.w / 2 - 0.0075), 0.03, 0));
+  scene.add(slope);
+  for (const zz of [CHUTE.z1 + 0.2, CHUTE.end - 0.1]) scene.add(at(box(0.04, 0.5, 0.04, M.aluDark), CHUTE.x, 0.27, zz));
+  obstacles.push(obstacleBox('calha NOK', CHUTE.x, 0.4, (CHUTE.z1 + CHUTE.end) / 2, CHUTE.w, 0.8, CHUTE.end - CHUTE.z1));
+  solid('caixa NOK', CHUTE.x, 0.25, CHUTE.bin, 0.5, 0.5, 0.42, red);
+  scene.add(at(box(0.46, 0.02, 0.2, std(0x2a2d33, 0.2, 0.6)), CHUTE.x, 0.505, CHUTE.bin + 0.1));
+  const binSign = plate('NOK · TRANCADO', 0.36, 0.07);
+  binSign.position.set(CHUTE.x, 0.3, CHUTE.bin + 0.212);
+  scene.add(binSign);
+  const nokPile: THREE.Object3D[] = [];
+  const sliding: { obj: THREE.Object3D; u: number }[] = [];
 
-  // ---------- NOK tray (stand, tray floor and rims) ----------
-  const red = std(0xc93636, 0.1, 0.5);
-  solid('bandeja NOK', NOK.x, (NOK.top - 0.005) / 2, (NOK.z[0] + NOK.z[2]) / 2, NOK.w, NOK.top - 0.005, NOK.d, M.cabinet);
-  const zc = (NOK.z[0] + NOK.z[2]) / 2, rimH = 0.035;
-  for (const s of [-1, 1]) solid('bandeja NOK', NOK.x + s * (NOK.w / 2 - 0.0075), NOK.top + rimH / 2, zc, 0.015, rimH, NOK.d, red);
-  for (const s of [-1, 1]) solid('bandeja NOK', NOK.x, NOK.top + rimH / 2, zc + s * (NOK.d / 2 - 0.0075), NOK.w - 0.03, rimH, 0.015, red);
-  scene.add(at(box(NOK.w - 0.03, 0.004, NOK.d - 0.03, std(0x3a1f22, 0.1, 0.7)), NOK.x, NOK.top + 0.002, zc));
-  const nokSign = plate('NOK · SEGREGAR', 0.3, 0.06);
-  nokSign.position.set(NOK.x, NOK.top - 0.08, zc - NOK.d / 2 - 0.002);
-  nokSign.rotation.y = Math.PI;
-  scene.add(nokSign);
-  const nokSign2 = plate('NOK · SEGREGAR', 0.3, 0.06);
-  nokSign2.position.set(NOK.x + NOK.w / 2 + 0.002, NOK.top - 0.08, zc);
-  nokSign2.rotation.y = Math.PI / 2;
-  scene.add(nokSign2);
-
-  // ---------- guarding (NR-12): fence, interlocked door, light curtains at the belt passages ----------
-  const guard = new THREE.MeshStandardMaterial({ color: 0xbcd6ea, transparent: true, opacity: 0.16, roughness: 0.05, depthWrite: false, side: THREE.DoubleSide });
-  const fence = (x0: number, z0: number, x1: number, z1: number, y0 = 0.1, y1 = 1.9) => {
-    const len = Math.hypot(x1 - x0, z1 - z0), p = new THREE.Mesh(new THREE.PlaneGeometry(len, y1 - y0), guard);
+  // ---------- NR-12 cage: mesh panels to the floor on every side, interlocked door, curtains at the passages ----------
+  const cage = new THREE.Group();
+  scene.add(cage);
+  const [mc, mg] = mk(128, 128);
+  mg.clearRect(0, 0, 128, 128);
+  mg.strokeStyle = 'rgba(30,34,40,0.9)'; mg.lineWidth = 3;
+  for (let i = 0; i <= 128; i += 16) { mg.beginPath(); mg.moveTo(i, 0); mg.lineTo(i, 128); mg.stroke(); mg.beginPath(); mg.moveTo(0, i); mg.lineTo(128, i); mg.stroke(); }
+  const meshTex = canvasTex(mc);
+  meshTex.wrapS = meshTex.wrapT = THREE.RepeatWrapping;
+  const frame = std(0xf2c230, 0.15, 0.45), post = std(0x22252b, 0.3, 0.5);
+  /** Mesh panel from (x0, z0) to (x1, z1), y0 to y1, with a frame (one obstacle). */
+  function panel(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number) {
+    const len = Math.hypot(x1 - x0, z1 - z0), hh = y1 - y0;
+    if (len < 0.01 || hh < 0.01) return;
+    const tex = meshTex.clone();
+    tex.needsUpdate = true;
+    tex.repeat.set(len / 0.05 / 8, hh / 0.05 / 8);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(len, hh), new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.6 }));
     p.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     p.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
     p.userData.noShadow = true;
-    scene.add(p);
-    obstacles.push(obstacleBox('proteção', (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) + 0.03, y1 - y0, Math.abs(z1 - z0) + 0.03));
-  };
-  const F = FENCE, gap = 0.3;
-  fence(-F.x, -F.z, F.x, -F.z);
-  fence(-F.x, F.z, F.door[0], F.z); fence(F.door[1], F.z, F.x, F.z);
-  for (const s of [-1, 1]) {
-    fence(s * F.x, -F.z, s * F.x, -gap); fence(s * F.x, gap, s * F.x, F.z);
-    fence(s * F.x, -gap, s * F.x, gap, IN.top + 0.3, 1.9); // over the belt passage
-    for (const zz of [-gap, gap]) solid('cortina de luz', s * F.x, (IN.top + 0.3) / 2 + 0.05, zz, 0.05, IN.top + 0.3, 0.05, M.yellow);
+    cage.add(p);
+    const fr = new THREE.Group();
+    fr.position.copy(p.position);
+    fr.rotation.y = p.rotation.y;
+    for (const s of [-1, 1]) fr.add(at(box(len, 0.03, 0.025, frame), 0, s * (hh / 2 - 0.015), 0));
+    for (const s of [-1, 1]) fr.add(at(box(0.03, hh - 0.06, 0.025, frame), s * (len / 2 - 0.015), 0, 0));
+    cage.add(fr);
+    obstacles.push(obstacleBox('gaiola NR-12', (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) + 0.03, hh, Math.abs(z1 - z0) + 0.03));
   }
-  for (const [x, z] of [[-F.x, -F.z], [F.x, -F.z], [-F.x, F.z], [F.x, F.z], [F.door[0], F.z], [F.door[1], F.z], [-F.x, -gap], [-F.x, gap], [F.x, -gap], [F.x, gap]] as const)
-    solid('poste da proteção', x, 0.95, z, 0.05, 1.9, 0.05, M.yellow);
-  // interlocked door: yellow frame, handle and the safety switch
-  const door = new THREE.Group();
-  door.position.set((F.door[0] + F.door[1]) / 2, 0, F.z);
-  scene.add(door);
-  const dw = F.door[1] - F.door[0];
-  const dp = new THREE.Mesh(new THREE.PlaneGeometry(dw - 0.06, 1.7), guard);
-  dp.position.y = 1.0; dp.userData.noShadow = true;
-  door.add(dp);
-  for (const s of [-1, 1]) door.add(at(box(0.03, 1.76, 0.03, M.yellow), s * (dw / 2 - 0.03), 1.0, 0));
-  for (const y of [0.13, 1.87]) door.add(at(box(dw - 0.06, 0.03, 0.03, M.yellow), 0, y, 0));
-  door.add(at(box(0.03, 0.2, 0.04, M.dark), -dw / 2 + 0.12, 1.05, 0.04));
-  door.add(at(box(0.07, 0.1, 0.05, std(0xf2c230, 0.1, 0.4)), dw / 2 - 0.08, 1.2, 0.05));
-  door.add(at(box(0.03, 0.03, 0.02, std(0x22c55e, 0, 0.4, { emissive: new THREE.Color(0x22c55e), emissiveIntensity: 0.8 })), dw / 2 - 0.08, 1.23, 0.08));
-  const doorSign = plate('ACESSO INTERTRAVADO', 0.42, 0.06);
-  doorSign.position.set(0, 1.45, 0.02);
-  door.add(doorSign);
-  shadowify(door);
+  const C = CAGE, H = C.h, gap = 0.03;
+  // back and sides: one panel per ≤ 1.3 m between posts
+  const split = (a: number, b: number) => { const n = Math.ceil(Math.abs(b - a) / 1.3), out: [number, number][] = []; for (let i = 0; i < n; i++) out.push([a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n]); return out; };
+  for (const [a, b] of split(-C.x, C.x)) panel(a + gap, C.zb, b - gap, C.zb, 0.02, H);
+  for (const s of [-1, 1]) for (const [a, b] of split(C.zb, C.zf)) panel(s * C.x, a + gap, s * C.x, b - gap, 0.02, H);
+  // front: closed down to the floor except the two belt passages and the chute passage (panels above them)
+  const passIn = [IN.x - 0.26, IN.x + 0.26], passOut = [OUT.x - 0.26, OUT.x + 0.26], passChute = [CHUTE.x - 0.19, CHUTE.x + 0.19];
+  const front: [number, number, number][] = [ // x0, x1, bottom
+    [-C.x, C.door[0], 0.02], [C.door[1], passIn[0], 0.02], [passIn[0], passIn[1], IN.top + 0.32], [passIn[1], passChute[0], 0.02],
+    [passChute[0], passChute[1], 0.95], [passChute[1], passOut[0], 0.02], [passOut[0], passOut[1], OUT.top + 0.32], [passOut[1], C.x, 0.02],
+  ];
+  for (const [a, b, y0] of front) panel(a + gap, C.zf, b - gap, C.zf, y0, H);
+  // posts at every panel joint
+  const postAt = (x: number, z: number) => { cage.add(at(box(0.05, H + 0.04, 0.05, post), x, (H + 0.04) / 2, z)); obstacles.push(obstacleBox('poste da gaiola', x, (H + 0.04) / 2, z, 0.05, H + 0.04, 0.05)); };
+  for (const [a] of split(-C.x, C.x)) postAt(a, C.zb);
+  postAt(C.x, C.zb);
+  for (const s of [-1, 1]) for (const [, b] of split(C.zb, C.zf)) postAt(s * C.x, b);
+  for (const x of [C.door[0], C.door[1], passIn[0], passIn[1], passChute[0], passChute[1], passOut[0], passOut[1]]) postAt(x, C.zf);
+  // light curtains on both sides of each belt passage (emitter / receiver columns)
+  for (const [a, b] of [passIn, passOut]) for (const x of [a + 0.06, b - 0.06]) {
+    cage.add(at(box(0.035, 0.42, 0.035, M.yellow), x, IN.top + 0.12, C.zf - 0.05));
+    cage.add(at(box(0.01, 0.38, 0.01, new THREE.MeshBasicMaterial({ color: 0x22c55e })), x, IN.top + 0.12, C.zf - 0.07));
+  }
+  // interlocked door (closed): mesh leaf, handle, safety switch, sign
+  const dw = C.door[1] - C.door[0];
+  panel(C.door[0] + 0.04, C.zf + 0.04, C.door[1] - 0.04, C.zf + 0.04, 0.06, H - 0.04);
+  cage.add(at(box(0.03, 0.2, 0.04, M.dark), C.door[1] - 0.12, 1.05, C.zf + 0.08));
+  cage.add(at(box(0.07, 0.1, 0.05, std(0xf2c230, 0.1, 0.4)), C.door[0] + 0.1, 1.2, C.zf + 0.08));
+  cage.add(at(box(0.025, 0.025, 0.02, std(0x22c55e, 0, 0.4, { emissive: new THREE.Color(0x22c55e), emissiveIntensity: 0.8 })), C.door[0] + 0.1, 1.23, C.zf + 0.115));
+  const doorSign = plate('ACESSO INTERTRAVADO · NR-12', 0.5, 0.06);
+  doorSign.position.set(C.door[0] + dw / 2, 1.5, C.zf + 0.06);
+  cage.add(doorSign);
+  shadowify(cage);
+  const cageObstacles = new Set(obstacles.filter(o => o.name === 'gaiola NR-12' || o.name === 'poste da gaiola'));
 
-  // ---------- HMI and andon (outside the fence) ----------
-  const [hc, hg] = mk(720, 420);
+  // ---------- HMI and stack light (outside the cage; steady lamps, nothing blinks) ----------
+  const [hc, hg] = mk(760, 440);
   const hTex = canvasTex(hc);
   const hmi = new THREE.Group();
-  hmi.position.set(-2.05, 0, 1.05);
-  hmi.rotation.y = 0.75;
+  hmi.position.set(-2.55, 0, 1.25);
+  hmi.rotation.y = 0.7;
   scene.add(hmi);
   hmi.add(at(box(0.6, 1.4, 0.45, M.cabinet), 0, 0.7, 0));
-  hmi.add(at(box(0.7, 0.44, 0.05, M.black), 0, 1.5, 0.2));
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.385), new THREE.MeshBasicMaterial({ map: hTex, toneMapped: false }));
-  scr.position.set(0, 1.5, 0.226);
-  hmi.add(scr);
+  hmi.add(at(box(0.74, 0.45, 0.05, M.black), 0, 1.5, 0.2));
+  const hscr = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.405), new THREE.MeshBasicMaterial({ map: hTex, toneMapped: false }));
+  hscr.position.set(0, 1.5, 0.226);
+  hmi.add(hscr);
   shadowify(hmi);
-  obstacles.push(obstacleBox('IHM', -2.05, 0.85, 1.05, 0.9, 1.7, 0.9));
-  const andons = createAndons(M);
-  const andon = andons.make(scene, F.x - 0.02, 1.9, -F.z + 0.02);
+  obstacles.push(obstacleBox('IHM', -2.55, 0.85, 1.25, 0.9, 1.7, 0.9));
+  const stack = new THREE.Group();
+  stack.position.set(C.x - 0.15, H + 0.02, C.zf - 0.15);
+  scene.add(stack);
+  stack.add(at(cyl(0.02, 0.02, 0.25, M.alu, 8), 0, 0.12, 0));
+  const lights = [0xef4444, 0xf59e0b, 0x22c55e].map((c, i) => { const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.05, roughness: 0.35 }); stack.add(at(cyl(0.06, 0.06, 0.09, m, 16), 0, 0.3 + (2 - i) * 0.1, 0)); return m; });
+  stack.add(at(cyl(0.065, 0.065, 0.03, M.dark, 16), 0, 0.6, 0));
 
   // ---------- robot and parallel gripper ----------
   const arm = makeCobot(scene, M, { x: ROBOT.x, z: ROBOT.z, L1: 0.61, L2: 0.57, ped: ROBOT.ped, pedW: 0.36 });
@@ -267,7 +356,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     const f = new THREE.Group();
     f.add(at(box(0.014, 0.09, 0.05, M.aluDark), 0, -0.18, 0));
     f.add(at(box(0.006, 0.05, 0.044, M.rubber), -s * 0.009, -0.195, 0)); // pad
-    f.position.x = s * 0.148;
+    f.position.x = s * 0.143;
     gripper.add(f);
     return f;
   });
@@ -279,23 +368,24 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   let fingerTarget = FINGER.open;
 
   const shoulder = () => arm.shoulderY;
-  /** Pose that puts the grip point (module centre) at (x, y, z): tool down, or tool level toward the testers. Tool yaw
-   *  follows the base (the module's long side across the reach), unless given. */
-  function gripPose(x: number, y: number, z: number, mode: 'down' | 'face', yaw?: number): Pose {
-    if (mode === 'down') { const p = poseAt(arm, x, z, y + GRIP_D); return [p[0], p[1], p[2], 0, yaw ?? p[0] - Math.PI / 2]; }
-    const dx = x - ROBOT.x, dz = z - ROBOT.z, d = Math.hypot(dx, dz) || 1;
-    const p = poseAt(arm, x - (dx / d) * GRIP_D, z - (dz / d) * GRIP_D, y);
-    return [p[0], p[1], p[2], Math.PI / 2, p[0] - Math.PI / 2];
+  /** Tool down over (x, z), grip point at height y; the module's long side along x (wrist turned by half turns). */
+  function downPose(x: number, y: number, z: number): Pose {
+    const p = poseAt(arm, x, z, y + GRIP_D);
+    return [p[0], p[1], p[2], 0, Math.PI * Math.round((p[0] - Math.PI / 2) / Math.PI)];
   }
-  const seatPose = (s: Socket) => gripPose(0, s.y, s.sign * SEAT, 'face');
-  const approachPose = (s: Socket) => gripPose(0, s.y, s.sign * (SEAT - APPROACH), 'face');
-  const PICK_Y = IN.top + MOD.t / 2 + 0.001, PLACE_Y = OUT.top + MOD.t / 2 + 0.003;
-  const pickPose = gripPose(IN.pick, PICK_Y, IN.z, 'down'), pickAbove = gripPose(IN.pick, PICK_Y + 0.12, IN.z, 'down');
-  const placePose = gripPose(OUT.place, PLACE_Y, OUT.z, 'down'), placeAbove = gripPose(OUT.place, PLACE_Y + 0.12, OUT.z, 'down');
-  /** NOK: the module lies along x in the tray, so the wrist turns to the nearest multiple of half a turn. */
-  const nokYaw = (z: number) => { const t = poseAt(arm, NOK.x, z, 1)[0] - Math.PI / 2; return Math.round(t / Math.PI) * Math.PI; };
-  const nokPose = (k: number, up = 0) => gripPose(NOK.x, NOK.top + 0.004 + MOD.t / 2 + up, NOK.z[k], 'down', nokYaw(NOK.z[k]));
-  const idle: Pose = [0.75 * Math.PI, TUCK, SAFE - shoulder(), 0, 0.25 * Math.PI];
+  /** Tool level, pointing along n (into a station), grip point at g. */
+  function facePose(g: THREE.Vector3, n: THREE.Vector3): Pose {
+    const p = poseAt(arm, g.x - n.x * GRIP_D, g.z - n.z * GRIP_D, g.y);
+    return [p[0], p[1], p[2], Math.PI / 2, wrapNear(Math.atan2(-n.x, -n.z), p[0] - Math.PI / 2)];
+  }
+  const _v = new THREE.Vector3();
+  const seatPose = (s: Slot) => facePose(s.g, s.n);
+  const approachPose = (s: Slot) => facePose(_v.copy(s.g).addScaledVector(s.n, -APPROACH), s.n);
+  const PICK_Y = IN.top + MOD.t / 2 + 0.001, PLACE_Y = OUT.top + MOD.t / 2 + 0.003, NOK_Y = CHUTE.top + MOD.t / 2 + 0.003, NOK_Z = 0.75;
+  const pickPose = downPose(IN.x, PICK_Y, IN.pick), pickAbove = downPose(IN.x, PICK_Y + 0.12, IN.pick);
+  const placePose = downPose(OUT.x, PLACE_Y, OUT.place), placeAbove = downPose(OUT.x, PLACE_Y + 0.12, OUT.place);
+  const nokPose = downPose(CHUTE.x, NOK_Y, NOK_Z), nokAbove = downPose(CHUTE.x, NOK_Y + 0.12, NOK_Z);
+  const idle: Pose = [-Math.PI / 2, TUCK, SAFE - shoulder(), 0, -Math.PI];
   upgradeArm(scene, arm, idle, UR10E);
 
   // ---------- modules ----------
@@ -317,8 +407,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     sticker.rotation.x = -Math.PI / 2;
     sticker.position.set(0.05, t * 0.125, h / 2 - h * 0.18);
     g.add(sticker);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(at(box(tab, 0.004, 0.035, alu), sx * (l / 2 + tab / 2), -t / 2 + 0.004, sz * (h / 2 - 0.02)));
-    shadowify(g);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(at(box(tab, 0.004, 0.035, alu), sx * (l / 2 + tab / 2), -t / 2 + 0.006, sz * (h / 2 - 0.02)));
     scene.add(g);
     return g;
   }
@@ -326,14 +415,19 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   // ---------- state ----------
   let units: Unit[] = []; // on the infeed
   let outs: Unit[] = []; // on the OK belt
-  let nokTray: (Unit | null)[] = [null, null, null];
-  let nokFullT = 0, nokReserved = -1, outReserved = false;
+  let outReserved = false;
   let held: Unit | null = null;
   const actor = { seq: [] as Step[], pose: idle.slice() };
   let stats = newStats();
-  let seq = 0, arrivalT = 0, scanFlash = 0;
+  let seq = 0, arrivalT = 0;
   let trace: TraceRow[] = [];
-  const active = () => sockets.filter(s => s.idx < params.sockets);
+  const makeUnit = (): Unit => { const d = newUnit(rng, params); return { obj: makeModule(), sn: serial(seq++), defect: d.defect, runinFail: d.runinFail, runin: '', attempts: [], z: IN.z0 - 0.15, scanned: false }; };
+  /** Seat a module in a slot (standing in the window, heat sink toward the robot). */
+  const seatIn = (u: Unit, s: Slot) => {
+    u.obj.position.copy(s.g);
+    u.obj.rotation.set(0, Math.atan2(-s.n.x, -s.n.z), 0);
+    u.obj.rotateX(Math.PI / 2);
+  };
 
   // ---------- robot moves ----------
   /** Pose with the base turn unwrapped next to the current one (tool yaw shifted with it), so the turn is short. */
@@ -346,23 +440,25 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     return q;
   };
   const dwell = (dur: number): Step => ({ toFn: () => actor.pose.slice(), dur });
+  const reach = (a: Pose, b: Pose) => Math.hypot(b[1] - a[1], b[2] - a[2]);
   /** From wherever the tool is: pull in to the turning radius and up to the safe height, turn, reach the target. */
   const travel = (target: Pose): Step[] => [
-    { toFn: () => { const c = actor.pose; return [c[0], TUCK, Math.max(c[2], SAFE - shoulder()), c[3], c[4]]; }, durFn: (a, b) => 0.25 + Math.hypot(b[1] - a[1], b[2] - a[2]) * 1.6 },
-    { toFn: () => { const t = near(target)(); return [t[0], TUCK, SAFE - shoulder(), t[3], t[4]]; }, durFn: (a, b) => 0.35 + Math.abs(b[0] - a[0]) * 0.42 },
-    { toFn: near(target), durFn: (a, b) => 0.3 + Math.hypot(b[1] - a[1], b[2] - a[2]) * 1.6 },
+    { toFn: () => { const c = actor.pose; return [c[0], TUCK, Math.max(c[2], SAFE - shoulder()), c[3], c[3] > 1 ? c[0] - Math.PI / 2 : c[4]]; }, durFn: (a, b) => 0.25 + reach(a, b) * 1.6 },
+    // tool level: while pulled in, keep it pointing straight out (an oblique tool this close to the base puts the
+    // wrist at its singularity); it turns to the station's direction on the way out
+    { toFn: () => { const t = near(target)(); return [t[0], TUCK, SAFE - shoulder(), t[3], t[3] > 1 ? t[0] - Math.PI / 2 : t[4]]; }, durFn: (a, b) => 0.35 + Math.max(Math.abs(b[0] - a[0]) * 0.42, Math.abs(b[4] - a[4] - (b[0] - a[0])) * 0.3) },
+    { toFn: near(target), durFn: (a, b) => 0.3 + reach(a, b) * 1.6 },
   ];
   const home = (): Step[] => [
-    { toFn: () => { const c = actor.pose; return [c[0], TUCK, Math.max(c[2], SAFE - shoulder()), c[3], c[4]]; }, durFn: (a, b) => 0.25 + Math.hypot(b[1] - a[1], b[2] - a[2]) * 1.6, ready: true },
-    { toFn: near(idle), dur: 1.0, ready: true },
+    { toFn: () => { const c = actor.pose; return [c[0], TUCK, Math.max(c[2], SAFE - shoulder()), c[3], c[3] > 1 ? c[0] - Math.PI / 2 : c[4]]; }, durFn: (a, b) => 0.25 + reach(a, b) * 1.6, ready: true },
+    { toFn: near(idle), dur: 1.2, ready: true },
   ];
   const close = (): Step[] => [{ fn: () => { fingerTarget = FINGER.closed; } }, dwell(0.3)];
   const open = (): Step[] => [{ fn: () => { fingerTarget = FINGER.open; } }, dwell(0.3)];
   const take = (u: Unit) => { grip.attach(u.obj); held = u; };
-  const startTest = (s: Socket) => { s.state = 'testing'; s.t = 0; };
 
-  /** Put the held module into socket s and start the test once the gripper is out. */
-  const insert = (s: Socket): Step[] => [
+  /** Put the held module into slot s and start Run-in / the test once the gripper is out. */
+  const insert = (s: Slot): Step[] => [
     ...travel(approachPose(s)),
     { toFn: near(seatPose(s)), dur: 0.7 },
     dwell(0.25), // seating on the connectors
@@ -370,24 +466,53 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     { fn: () => {
       const u = held!;
       scene.attach(u.obj);
-      u.obj.position.set(0, s.y, s.sign * SEAT);
+      u.obj.position.copy(s.g); // keeps the turn it had in the gripper
       s.unit = u; s.state = 'seated'; held = null;
-      if (s.firstLoad) stats.firstTests++; else stats.retests++;
+      if (s.kind === 'runin') u.runin = s.id;
+      else if (s.firstLoad) stats.firstTests++; else stats.retests++;
     } },
     { toFn: near(approachPose(s)), dur: 0.5 },
-    { fn: () => startTest(s) },
+    { fn: () => { s.state = 'testing'; s.t = 0; } },
   ];
-  /** Take the module out of socket s (the socket is free once the module is out). */
-  const extract = (s: Socket): Step[] => [
+  /** Take the module out of slot s (the slot is free once the module is out). */
+  const extract = (s: Slot): Step[] => [
     ...travel(approachPose(s)),
     { toFn: near(seatPose(s)), dur: 0.6 },
     ...close(),
     { fn: () => { take(s.unit!); s.unit = null; } },
     { toFn: near(approachPose(s)), dur: 0.6 },
-    { fn: () => { s.state = 'free'; setLamps(s); } },
+    { fn: () => { s.state = 'free'; s.show(s); } },
   ];
-  function loadJob(u: Unit, s: Socket): Step[] {
-    s.state = 'reserved'; s.firstLoad = true;
+  const toOk = (): Step[] => [
+    ...travel(placeAbove),
+    { toFn: near(placePose), dur: 0.5 },
+    ...open(),
+    { fn: () => {
+      const u = held!;
+      scene.attach(u.obj);
+      u.obj.position.set(OUT.x, PLACE_Y, OUT.place);
+      u.z = OUT.place; outs.push(u); held = null; outReserved = false;
+      finish(u, 'OK');
+    } },
+    { toFn: near(placeAbove), dur: 0.4 },
+    ...home(),
+  ];
+  const toNok = (): Step[] => [
+    ...travel(nokAbove),
+    { toFn: near(nokPose), dur: 0.5 },
+    ...open(),
+    { fn: () => {
+      const u = held!;
+      scene.attach(u.obj);
+      u.obj.position.set(CHUTE.x, NOK_Y, NOK_Z);
+      held = null; sliding.push({ obj: u.obj, u: 0 });
+      finish(u, 'NOK');
+    } },
+    { toFn: near(nokAbove), dur: 0.4 },
+    ...home(),
+  ];
+  function loadRunin(u: Unit, s: Slot): Step[] {
+    s.state = 'reserved';
     units.splice(units.indexOf(u), 1);
     return [
       ...travel(pickAbove),
@@ -399,94 +524,63 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
       ...home(),
     ];
   }
-  function retestJob(from: Socket, to: Socket): Step[] {
-    from.state = 'picking'; to.state = 'reserved'; to.firstLoad = false;
+  function moveJob(from: Slot, to: Slot, first: boolean): Step[] {
+    from.state = 'picking'; to.state = 'reserved'; to.firstLoad = first;
     return [...extract(from), ...insert(to), ...home()];
   }
-  function okJob(s: Socket): Step[] {
-    s.state = 'picking'; outReserved = true;
-    return [
-      ...extract(s),
-      ...travel(placeAbove),
-      { toFn: near(placePose), dur: 0.5 },
-      ...open(),
-      { fn: () => {
-        const u = held!;
-        scene.attach(u.obj);
-        u.obj.position.set(OUT.place, PLACE_Y, OUT.z);
-        u.x = OUT.place; outs.push(u); held = null; outReserved = false;
-        finish(u, 'OK');
-      } },
-      { toFn: near(placeAbove), dur: 0.4 },
-      ...home(),
-    ];
-  }
-  function nokJob(s: Socket, k: number): Step[] {
-    s.state = 'picking'; nokReserved = k;
-    return [
-      ...extract(s),
-      ...travel(nokPose(k, 0.12)),
-      { toFn: near(nokPose(k)), dur: 0.5 },
-      ...open(),
-      { fn: () => {
-        const u = held!;
-        scene.attach(u.obj);
-        u.obj.position.set(NOK.x, NOK.top + 0.004 + MOD.t / 2, NOK.z[k]);
-        nokTray[k] = u; held = null; nokReserved = -1;
-        finish(u, 'NOK');
-      } },
-      { toFn: near(nokPose(k, 0.12)), dur: 0.4 },
-      ...home(),
-    ];
-  }
+  function okJob(s: Slot): Step[] { s.state = 'picking'; outReserved = true; return [...extract(s), ...toOk()]; }
+  function nokJob(s: Slot): Step[] { s.state = 'picking'; return [...extract(s), ...toNok()]; }
   function finish(u: Unit, dest: 'OK' | 'NOK') {
     const [a, b] = u.attempts, fmt = (x?: Attempt) => (x ? `${x.sock} ${x.pass ? 'PASS' : 'FAIL'}` : '—');
     if (dest === 'OK') { stats.ok++; if (u.attempts.length === 2) stats.recovered++; }
-    else { stats.nok++; if (u.defect) stats.realNok++; else stats.falseNok++; }
-    trace.unshift({ sn: u.sn, a1: fmt(a), a2: fmt(b), dest });
+    else { stats.nok++; if (u.runinFail) stats.nokRunin++; else if (u.defect) stats.realNok++; else stats.falseNok++; }
+    trace.unshift({ sn: u.sn, ri: `${u.runin} ${u.runinFail ? 'FAIL' : 'OK'}`, a1: fmt(a), a2: fmt(b), dest });
     if (trace.length > 12) trace.length = 12;
     drawHmi();
   }
 
-  /** Modules on their first test or waiting for a retest, plus sockets reserved for a first load. */
-  const pendingFirst = () => active().filter(s => (s.state === 'reserved' && s.firstLoad) || (s.unit && (s.unit.attempts.length === 0 || (s.unit.attempts.length === 1 && !s.unit.attempts[0].pass)))).length;
-  const freeOn = (t: TesterId) => active().filter(s => s.tester === t && s.state === 'free').sort((a, b) => a.idx - b.idx)[0] ?? null;
-  const outFree = () => !outReserved && !outs.some(u => u.x < OUT.place + 0.3);
+  /** AFT modules on their first test or waiting for a retest, plus sockets reserved for a first load. */
+  const pendingFirst = () => aftSlots.filter(s => (s.state === 'reserved' && s.firstLoad) || (s.unit && (s.unit.attempts.length === 0 || (s.unit.attempts.length === 1 && !s.unit.attempts[0].pass)))).length;
+  /** Free AFT socket, not on `avoid`, on the tester with fewer modules (upper socket first). */
+  const freeAft = (avoid = '') => {
+    const busy = (g: string) => aftSlots.filter(x => x.group === g && x.state !== 'free').length;
+    return aftSlots.filter(s => s.state === 'free' && s.group !== avoid).sort((a, b) => busy(a.group) - busy(b.group) || a.id.localeCompare(b.id))[0] ?? null;
+  };
+  const outFree = () => !outReserved && !outs.some(u => u.z < OUT.place + 0.3);
+  const byWait = (a: Slot, b: Slot) => b.t - a.t;
+  const pickAt = new THREE.Vector3(IN.x, PICK_Y, IN.pick);
 
   function nextJob(): Step[] | null {
-    const done = active().filter(s => s.state === 'done').sort((a, b) => b.t - a.t); // longest waiting first
-    for (const s of done) {
+    // 1. AFT results: retest on another tester, OK belt or NOK chute
+    for (const s of aftSlots.filter(x => x.state === 'done').sort(byWait)) {
       const tries = s.unit!.attempts, last = tries[tries.length - 1];
-      if (!last.pass && tries.length === 1) { const t = freeOn(other(s.tester)); if (t) return retestJob(s, t); continue; }
+      if (!last.pass && tries.length === 1) { const t = freeAft(s.group); if (t) return moveJob(s, t, false); continue; }
       if (last.pass) { if (outFree()) return okJob(s); continue; }
-      const k = nokTray.findIndex((u, i) => !u && i !== nokReserved);
-      if (k >= 0 && nokFullT <= 0) return nokJob(s, k);
+      return nokJob(s);
     }
-    const u = units.find(x => x.x >= IN.pick - 1e-6 && x.scanned);
-    if (u && pendingFirst() < maxFirstTests(params.mode, params.sockets)) {
-      // first test on the tester with fewer modules in it (A first on a tie)
-      const cand = firstTesters(params.mode).map(t => ({ t, s: freeOn(t), n: active().filter(x => x.tester === t && x.state !== 'free').length })).filter(c => c.s);
-      cand.sort((a, b) => a.n - b.n);
-      if (cand.length) return loadJob(u, cand[0].s!);
+    // 2. Run-in finished: to a free AFT socket (or NOK if it failed Run-in)
+    for (const s of runinSlots.filter(x => x.state === 'done').sort(byWait)) {
+      if (s.unit!.runinFail) return nokJob(s);
+      if (pendingFirst() < maxFirstTests(aftSlots.length)) { const t = freeAft(); if (t) return moveJob(s, t, true); }
+      break;
+    }
+    // 3. infeed → free Run-in position (the nearest to the infeed first)
+    const u = units.find(x => x.z <= IN.pick + 1e-6 && x.scanned);
+    const free = runinSlots.filter(s => s.state === 'free');
+    if (u && free.length) {
+      free.sort((a, b) => a.g.distanceTo(pickAt) - b.g.distanceTo(pickAt));
+      return loadRunin(u, free[0]);
     }
     return null;
   }
 
-  // ---------- socket lamps ----------
-  function setLamps(s: Socket, blink = false) {
-    const last = s.unit?.attempts[s.unit.attempts.length - 1];
-    const testing = s.state === 'testing', shown = s.state === 'done' || s.state === 'picking';
-    s.lamps.run.emissiveIntensity = testing ? (blink ? 2.2 : 1.2) : 0.05;
-    s.lamps.pass.emissiveIntensity = shown && last?.pass ? 2.2 : 0.05;
-    s.lamps.fail.emissiveIntensity = shown && last && !last.pass ? 2.2 : 0.05;
-  }
-
   // ---------- collision check ----------
   const toolBox = new THREE.Box3();
+  let cageOn = true;
   function clearance() {
     gripper.updateWorldMatrix(true, true);
     toolBox.setFromObject(gripper);
-    return armClearance(arm, obstacles, [toolBox]);
+    return armClearance(arm, cageOn ? obstacles : obstacles.filter(o => !cageObstacles.has(o)), [toolBox]);
   }
   function checkClearance() {
     const c = clearance();
@@ -495,88 +589,99 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
 
   // ---------- HMI ----------
   function drawHmi() {
-    const g = hg, W = 720;
-    g.fillStyle = '#0a1520'; g.fillRect(0, 0, W, 420);
+    const g = hg, W = 760;
+    g.fillStyle = '#0a1520'; g.fillRect(0, 0, W, 440);
     g.fillStyle = '#0b3a6b'; g.fillRect(0, 0, W, 50);
-    g.fillStyle = '#fff'; g.font = `600 27px ${font}`; g.textBaseline = 'middle'; g.textAlign = 'left';
-    g.fillText('AFT DUO · TESTE E RETESTE POR SERIAL', 16, 26);
-    g.font = `600 19px ${font}`; g.fillStyle = '#a9bdd3';
-    const cols = [16, 230, 380, 530, 650];
-    ['SERIAL', '1ª TENTATIVA', '2ª TENTATIVA', 'DESTINO'].forEach((h, i) => g.fillText(h, cols[i], 72));
-    g.font = `500 20px ${font}`;
-    trace.slice(0, 7).forEach((r, i) => {
-      const y = 104 + i * 30;
+    g.fillStyle = '#fff'; g.font = `600 26px ${font}`; g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.fillText('RUN-IN + AFT · RASTREABILIDADE POR SERIAL', 16, 26);
+    g.font = `600 18px ${font}`; g.fillStyle = '#a9bdd3';
+    const cols = [16, 200, 340, 480, 640];
+    ['SERIAL', 'RUN-IN', 'AFT 1ª', 'AFT 2ª', 'DESTINO'].forEach((h, i) => g.fillText(h, cols[i], 72));
+    g.font = `500 19px ${font}`;
+    const col = (t: string) => (t === '—' ? '#64748b' : t.endsWith('FAIL') ? '#f87171' : '#86efac');
+    trace.slice(0, 8).forEach((r, i) => {
+      const y = 102 + i * 29;
       g.fillStyle = '#e5edf5'; g.fillText(r.sn, cols[0], y);
-      g.fillStyle = r.a1.endsWith('FAIL') ? '#f87171' : '#86efac'; g.fillText(r.a1, cols[1], y);
-      g.fillStyle = r.a2 === '—' ? '#64748b' : r.a2.endsWith('FAIL') ? '#f87171' : '#86efac'; g.fillText(r.a2, cols[2], y);
-      g.fillStyle = r.dest === 'OK' ? '#22c55e' : '#ef4444'; g.font = `700 20px ${font}`; g.fillText(r.dest, cols[3], y); g.font = `500 20px ${font}`;
+      g.fillStyle = col(r.ri); g.fillText(r.ri, cols[1], y);
+      g.fillStyle = col(r.a1); g.fillText(r.a1, cols[2], y);
+      g.fillStyle = col(r.a2); g.fillText(r.a2, cols[3], y);
+      g.fillStyle = r.dest === 'OK' ? '#22c55e' : '#ef4444'; g.font = `700 19px ${font}`; g.fillText(r.dest, cols[4], y); g.font = `500 19px ${font}`;
     });
-    g.fillStyle = '#132638'; g.fillRect(0, 330, W, 90);
-    g.font = `600 19px ${font}`;
-    active().forEach((s, i) => {
-      const x = 16 + i * 176, last = s.unit?.attempts[s.unit.attempts.length - 1];
-      const txt = s.state === 'testing' ? `testando ${Math.floor(s.t)} s` : s.state === 'done' || s.state === 'picking' ? (last?.pass ? 'PASS' : 'FAIL') : s.state === 'free' ? 'livre' : 'carregando';
-      g.fillStyle = '#a9bdd3'; g.fillText(`SOCKET ${s.id}`, x, 352);
-      g.fillStyle = s.state === 'testing' ? '#fbbf24' : last && (s.state === 'done' || s.state === 'picking') ? (last.pass ? '#22c55e' : '#ef4444') : '#e5edf5';
-      g.fillText(txt, x, 384);
-    });
+    g.fillStyle = '#132638'; g.fillRect(0, 350, W, 90);
+    g.font = `600 22px ${font}`;
+    const ri = runinSlots.filter(s => s.state !== 'free').length, af = aftSlots.filter(s => s.state !== 'free').length;
+    g.fillStyle = '#a9bdd3'; g.fillText('RUN-IN', 16, 380); g.fillText('AFT', 260, 380); g.fillText('SAÍDAS', 470, 380);
+    g.fillStyle = '#e5edf5';
+    g.fillText(`${ri}/${runinSlots.length} ocupadas`, 16, 414);
+    g.fillText(`${af}/${aftSlots.length} ocupados`, 260, 414);
+    g.fillText(`OK ${stats.ok} · NOK ${stats.nok}`, 470, 414);
     hTex.needsUpdate = true;
   }
 
+  // ---------- start: Run-in already full, at spread-out times (steady state) ----------
+  function prefill() {
+    runinSlots.forEach((s, i) => {
+      const u = makeUnit();
+      u.scanned = true; u.runin = s.id;
+      seatIn(u, s);
+      s.unit = u; s.state = 'testing'; s.t = ((i + 0.5) / runinSlots.length) * params.runinMin * 60;
+      s.show(s);
+    });
+  }
+
   // ---------- step ----------
-  let checkT = 0, hmiT = 0, blinkT = 0;
+  let checkT = 0, hmiT = 0;
   function step(dt: number) {
     stats.t += dt;
-    // infeed: continuous (keep the belt fed) or one module every arrivalS seconds
-    const spawn = () => {
-      const d = newUnit(rng, params), obj = makeModule();
-      obj.rotation.y = Math.PI / 2; // long side across the belt
-      units.push({ obj, sn: serial(seq++), defect: d.defect, attempts: [], x: IN.x0 + 0.15, scanned: false });
-    };
-    const roomAtStart = !units.some(u => u.x < IN.x0 + 0.45);
-    if (params.arrivalS <= 0) { if (units.length < 5 && roomAtStart) spawn(); }
-    else { arrivalT -= dt; if (arrivalT <= 0 && roomAtStart) { spawn(); arrivalT = params.arrivalS; } }
-    const sorted = units.slice().sort((a, b) => b.x - a.x);
+    // infeed: keep the belt fed
+    const roomAtStart = !units.some(u => u.z > IN.z0 - 0.45);
+    arrivalT -= dt;
+    if (units.length < 5 && roomAtStart && arrivalT <= 0) { units.push(makeUnit()); arrivalT = 1; }
+    const sorted = units.slice().sort((a, b) => a.z - b.z);
     let moving = false;
     sorted.forEach((u, i) => {
-      const limit = i === 0 ? IN.pick : sorted[i - 1].x - 0.28;
-      const nx = Math.min(limit, u.x + IN.speed * dt);
-      if (nx > u.x + 1e-6) moving = true;
-      if (!u.scanned && u.x < IN.scan && nx >= IN.scan) { u.scanned = true; stats.scans++; scanFlash = 0.35; }
-      u.x = Math.max(u.x, nx);
-      u.obj.position.set(u.x, IN.top + MOD.t / 2, IN.z);
+      const limit = i === 0 ? IN.pick : sorted[i - 1].z + 0.28;
+      const nz = Math.max(limit, u.z - IN.speed * dt);
+      if (nz < u.z - 1e-6) moving = true;
+      if (!u.scanned && u.z > IN.scan && nz <= IN.scan) { u.scanned = true; stats.scans++; }
+      u.z = Math.min(u.z, nz);
+      u.obj.position.set(IN.x, IN.top + MOD.t / 2, u.z);
     });
     inTex.offset.x = (inTex.offset.x - (moving ? IN.speed : 0) * dt / 0.25) % 1;
-    scanFlash = Math.max(0, scanFlash - dt);
-    scanBeam.visible = scanFlash > 0;
 
     // OK belt
     outTex.offset.x = (outTex.offset.x - OUT.speed * dt / 0.25) % 1;
     for (const u of outs.slice()) {
-      u.x += OUT.speed * dt;
-      u.obj.position.x = u.x;
-      if (u.x >= OUT.x1 - 0.12) { scene.remove(u.obj); outs.splice(outs.indexOf(u), 1); }
+      u.z += OUT.speed * dt;
+      u.obj.position.z = u.z;
+      if (u.z >= OUT.z1 - 0.12) { scene.remove(u.obj); outs.splice(outs.indexOf(u), 1); }
+    }
+    // NOK chute: the module slides down through the cage into the locked bin
+    for (const s of sliding.slice()) {
+      s.u = Math.min(1, s.u + dt / 1.6);
+      const z = NOK_Z + (CHUTE.end - NOK_Z) * s.u, y = z <= CHUTE.z1 ? NOK_Y : NOK_Y - ((z - CHUTE.z1) / (CHUTE.end - CHUTE.z1)) * (CHUTE.top - 0.55);
+      s.obj.position.set(CHUTE.x, y, z);
+      if (s.u >= 1) { s.obj.visible = false; nokPile.push(s.obj); if (nokPile.length > 4) scene.remove(nokPile.shift()!); sliding.splice(sliding.indexOf(s), 1); }
     }
 
-    // NOK tray: when full, the operator empties it through the hatch (the robot waits for a place)
-    if (nokTray.every(Boolean)) {
-      nokFullT += dt; stats.nokWaitT += dt;
-      if (nokFullT >= NOK.wait) { nokTray.forEach(u => u && scene.remove(u.obj)); nokTray = [null, null, null]; nokFullT = 0; stats.interventions++; }
-    }
-
-    // testers
-    blinkT += dt;
-    for (const s of active()) {
+    // Run-in and AFT
+    for (const s of slots) {
       if (s.state === 'testing') {
-        s.t += dt; stats.testT[s.tester] += dt;
-        if (s.t >= params.testS) {
-          const u = s.unit!, pass = testPasses(rng, params, u);
-          if (u.attempts.length === 0 && !pass) stats.firstFails++;
-          u.attempts.push({ sock: s.id, pass });
-          s.state = 'done'; s.t = 0;
+        s.t += dt;
+        if (s.kind === 'runin') {
+          stats.runinT += dt;
+          if (s.t >= params.runinMin * 60) { s.state = 'done'; s.t = 0; stats.runinDone++; }
+        } else {
+          stats.aftT += dt;
+          if (s.t >= params.testS) {
+            const u = s.unit!, pass = testPasses(rng, params, u);
+            if (u.attempts.length === 0 && !pass) stats.firstFails++;
+            u.attempts.push({ sock: s.id, pass });
+            s.state = 'done'; s.t = 0;
+          }
         }
       } else if (s.state === 'done') s.t += dt;
-      setLamps(s, Math.sin(blinkT * 6) > 0);
+      s.show(s);
     }
 
     // robot: next job when free
@@ -593,30 +698,36 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     fingers.forEach((f, i) => { const to = (i ? 1 : -1) * fingerTarget; f.position.x += (to - f.position.x) * Math.min(1, dt * 14); });
     if ((checkT += dt) >= 1 / 15) { checkT = 0; checkClearance(); }
     arm.ledMat.emissive.setHex(busy ? LED.run : LED.wait);
-    andon.state = nokFullT > 0 ? 'alarm' : busy || active().some(s => s.state === 'testing') ? 'run' : 'wait';
+    // stack light: green working, amber idle (steady)
+    const working = busy || slots.some(s => s.state === 'testing');
+    lights[1].emissiveIntensity = working ? 0.05 : 1.6; lights[2].emissiveIntensity = working ? 1.6 : 0.05;
     if ((hmiT += dt) >= 1) { hmiT = 0; drawHmi(); }
   }
 
-  /** Empty the cell (after a change of parameters): every module out, sockets free, robot back home. */
+  /** Empty the cell (after a change of parameters) and start again from the steady state. */
   function reset() {
-    for (const u of [...units, ...outs, ...nokTray.filter(Boolean) as Unit[], ...sockets.map(s => s.unit).filter(Boolean) as Unit[]]) scene.remove(u.obj);
+    for (const u of [...units, ...outs, ...slots.map(s => s.unit).filter(Boolean) as Unit[]]) scene.remove(u.obj);
+    for (const s of sliding) scene.remove(s.obj);
     if (held) { held.obj.parent?.remove(held.obj); held = null; }
-    units = []; outs = []; nokTray = [null, null, null]; nokFullT = 0; nokReserved = -1; outReserved = false;
-    sockets.forEach(s => { s.state = 'free'; s.unit = null; s.t = 0; setLamps(s); });
+    units = []; outs = []; sliding.length = 0; outReserved = false;
+    slots.forEach(s => { s.state = 'free'; s.unit = null; s.t = 0; s.show(s); });
     actor.seq.length = 0; actor.pose = idle.slice(); fingerTarget = FINGER.open;
     rng = createRng(17); seq = 0; arrivalT = 0; trace = [];
     stats = newStats();
+    prefill();
     drawHmi();
   }
 
+  prefill();
   drawHmi();
   return {
-    params, arm, andons, step, reset, actor, sockets, sockById,
+    params, arm, step, reset, actor, slots, aftSlots, runinSlots,
     get stats() { return stats; },
     get trace() { return trace; },
-    get nokCount() { return nokTray.filter(Boolean).length; },
-    get nokFull() { return nokFullT > 0; },
     resetStats() { stats = newStats(); },
+    /** Show or hide the NR-12 cage (the clearance check follows it). */
+    setCage(on: boolean) { cageOn = on; cage.visible = on; },
+    get cageOn() { return cageOn; },
     clearance,
   };
 }

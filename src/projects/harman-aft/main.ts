@@ -1,5 +1,6 @@
-// HARMAN AFT DUO: robotic cell for the AFT test with traceable retest on the opposite tester.
+// HARMAN Run-in + AFT: one fixed robot serves the two Run-in cabinets and the three AFT testers of the FA-05 post.
 //
+// No shadows and nothing blinking on this page (requested by the user). The NR-12 cage can be hidden ("Gaiola").
 // URL options: ?bench=20 runs 20 simulated minutes at once (default parameters) and publishes window.__aftBench
 // (skips the original robot meshes and the HDRI).
 import { pct } from '../../sim/kpi';
@@ -12,130 +13,138 @@ import { createPage } from '../../sim/ui/page';
 import { FONT } from '../memory-flow/config';
 import { bar, num } from '../memory-flow/ui/format';
 import { createAftCell, modulesPerHour, setIkIters } from './cell';
-import { DEFAULT_AFT, type AftParams } from './logic';
+import { DEFAULT_AFT, aftCapacity, runinCapacity, type AftParams } from './logic';
 
 const page = createPage({ stage: { shadowFrustum: { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 60 } }, font: FONT, labelScale: 0.4, labelNear: 1.4 });
 const { stage } = page;
-stage.renderer.toneMappingExposure = 0.9;
+stage.renderer.toneMappingExposure = 0.95;
+// no shadows on this page
+stage.sun.castShadow = false;
+stage.renderer.shadowMap.enabled = false;
 const benchMin = page.num('bench');
-const room = buildRoom(stage.scene, { w: 7.4, d: 5.6, x: -0.2, z: 0, band: 0x006397, name: 'FA-05 · AFT DUO', font: FONT });
+const room = buildRoom(stage.scene, { w: 7.6, d: 6.4, x: -0.3, z: 0.45, band: 0x006397, name: 'FA-05 · RUN-IN + AFT', font: FONT });
 const M = createMaterials();
 const cell = createAftCell(stage.scene, M, FONT);
 
 // ---------- parameters ----------
-const PKEY = 'harman-aft.params.v1';
+const PKEY = 'harman-runin-aft.params.v1';
 const f = (id: string) => $<HTMLInputElement>(id);
 const v = (id: string, d: number, lo: number, hi: number) => { const x = Number(f(id).value); return f(id).value !== '' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
+const r1 = (x: number) => String(Math.round(x * 10) / 10);
 function writeForm(p: AftParams) {
-  $<HTMLSelectElement>('p-mode').value = p.mode;
-  $<HTMLSelectElement>('p-sockets').value = String(p.sockets);
-  f('p-test').value = String(p.testS); f('p-fail').value = String(Math.round(p.firstFail * 1000) / 10);
-  f('p-real').value = String(Math.round(p.realShare * 100)); f('p-arrival').value = String(p.arrivalS);
+  f('p-runin').value = String(p.runinMin); f('p-runin-fail').value = r1(p.runinFail * 100);
+  f('p-test').value = String(p.testS); f('p-fail').value = r1(p.firstFail * 100); f('p-real').value = String(Math.round(p.realShare * 100));
 }
 if (!benchMin) {
-  try { const s = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (s && typeof s === 'object') Object.assign(cell.params, s); } catch { /* defaults */ }
+  try {
+    const s = JSON.parse(localStorage.getItem(PKEY) || 'null');
+    if (s && typeof s === 'object') { Object.assign(cell.params, s); cell.reset(); }
+  } catch { /* defaults */ }
 }
 writeForm(cell.params);
 $<HTMLFormElement>('params').addEventListener('submit', e => {
   e.preventDefault();
   const d = DEFAULT_AFT, p = cell.params;
-  p.mode = $<HTMLSelectElement>('p-mode').value === 'compartilhado' ? 'compartilhado' : 'dedicado';
-  p.sockets = $<HTMLSelectElement>('p-sockets').value === '1' ? 1 : 2;
+  p.runinMin = v('p-runin', d.runinMin, 1, 600);
+  p.runinFail = v('p-runin-fail', d.runinFail * 100, 0, 50) / 100;
   p.testS = v('p-test', d.testS, 5, 600);
   p.firstFail = v('p-fail', d.firstFail * 100, 0, 50) / 100;
   p.realShare = v('p-real', d.realShare * 100, 0, 100) / 100;
-  p.arrivalS = v('p-arrival', d.arrivalS, 0, 600);
   writeForm(p);
   try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch { /* not saved */ }
   cell.reset();
-  $('p-status').textContent = 'Aplicado. A célula recomeçou vazia e os indicadores foram zerados.';
+  $('p-status').textContent = 'Aplicado. A célula recomeçou com o Run-in cheio e os indicadores zerados.';
 });
+const cageBtn = $('b-cage');
+cageBtn.onclick = () => { cell.setCage(!cell.cageOn); cageBtn.setAttribute('aria-pressed', String(cell.cageOn)); };
 
 // ---------- panel ----------
-const useBody = $<HTMLTableSectionElement>('use-rows');
-const useRows = ['Robô UR10e', 'Testador A', 'Testador B', 'Bandeja NOK'].map(n => { const tr = useBody.insertRow(); tr.insertCell().textContent = n; tr.insertCell(); tr.insertCell(); return tr; });
+const capBody = $<HTMLTableSectionElement>('cap-rows');
+const capRows = ['Run-in · 20 posições', 'AFT · 6 sockets', 'Robô UR10e'].map(n => { const tr = capBody.insertRow(); tr.insertCell().textContent = n; tr.insertCell(); tr.insertCell(); return tr; });
 const traceBody = $<HTMLTableSectionElement>('trace-rows');
-const STATE: Record<string, string> = { free: 'livre', reserved: 'carregando', seated: 'carregando', testing: 'testando', done: 'aguardando robô', picking: 'descarregando' };
-function sockText(t: 'A' | 'B') {
-  return cell.sockets.filter(s => s.tester === t && s.idx < cell.params.sockets).map(s => `${s.id} ${STATE[s.state]}`).join(' · ');
-}
 function panel() {
-  const s = cell.stats, p = cell.params, mph = modulesPerHour(s), T = Math.max(1, s.t);
+  const s = cell.stats, p = cell.params, mph = modulesPerHour(s), T = Math.max(1, s.t), done = s.ok + s.nok;
   $('k-uph').textContent = mph ? num(mph, 0) : '—';
-  $('k-cycle').textContent = mph ? `${num(3600 / mph, 1)} s` : '—';
+  $('k-cycle').textContent = mph ? `${num(3600 / mph, 0)} s` : '—';
   $('k-ok').textContent = String(s.ok);
   $('k-nok').textContent = String(s.nok);
-  $('mode-note').textContent = mph
-    ? `${p.mode === 'dedicado' ? 'O testador B fica reservado ao reteste.' : 'Os dois testadores fazem o primeiro teste; o reteste vai sempre ao oposto.'} Com ${p.sockets * 2} sockets e teste de ${num(p.testS, 0)} s, o teórico sem robô seria ${num((3600 / p.testS) * p.sockets * (p.mode === 'dedicado' ? 1 : 2), 0)} módulos/h.`
-    : 'A vazão aparece depois de 3 minutos simulados.';
+  // capacity of each stage: Run-in and AFT in theory, the robot from its measured time per finished module
+  const robotPer = done >= 5 ? s.robotT / done : null;
+  const caps = [runinCapacity(p, cell.runinSlots.length), aftCapacity(p, cell.aftSlots.length), robotPer ? 3600 / robotPer : null];
+  const uses = [s.runinT / (T * cell.runinSlots.length), s.aftT / (T * cell.aftSlots.length), s.robotT / T];
+  const known = caps.filter((c): c is number => c != null), lim = Math.min(...known), bn = caps.indexOf(lim);
+  capRows.forEach((tr, i) => {
+    tr.className = i === bn ? 'bn' : '';
+    tr.cells[1].textContent = caps[i] == null ? 'medindo…' : `${num(caps[i]!, 0)}/h`;
+    tr.cells[2].textContent = pct(uses[i]); tr.cells[2].appendChild(bar(uses[i]));
+  });
+  $('cap-note').textContent = robotPer
+    ? `O robô gasta ${num(robotPer, 0)} s por módulo (Run-in, AFT, retestes e saída) e fica ocupado ${pct(s.robotT / T)} do tempo. ${bn === 2 ? 'Ele é o gargalo: vale estudar um segundo robô fixo.' : `Um robô fixo basta; o limite é o ${bn === 0 ? 'Run-in' : 'AFT'}.`}`
+    : 'A capacidade do robô aparece depois de 5 módulos.';
   $('k-first').textContent = s.firstTests ? pct(s.firstFails / s.firstTests) : '—';
   $('k-retest').textContent = String(s.retests);
   $('k-recov').textContent = String(s.recovered);
-  $('k-nok2').textContent = String(s.nok);
+  $('k-runin').textContent = String(s.nokRunin);
   $('k-real').textContent = String(s.realNok);
   $('k-false').textContent = String(s.falseNok);
-  $('ai-note').textContent = `Hoje a regra é fixa: duas falhas = NOK. A hipótese da proposta é que os logs A/B com serial (e, se houver, força e deslocamento do encaixe) permitam separar falha de contato de defeito real. No piloto, a IA só sugere a causa; a regra da Qualidade é que libera a peça.`;
-  const testers = (t: 'A' | 'B') => s.testT[t] / (T * p.sockets);
-  const uses = [s.robotT / T, testers('A'), testers('B'), cell.nokCount / 3];
-  const robotBusy = cell.actor.seq.some(x => !x.ready);
-  const st = [robotBusy ? 'em movimento' : 'livre', sockText('A'), sockText('B'), cell.nokFull ? 'cheia · operador esvaziando' : `${cell.nokCount}/3`];
-  useRows.forEach((tr, i) => { tr.cells[1].textContent = pct(uses[i]); tr.cells[1].appendChild(bar(uses[i])); tr.cells[2].textContent = st[i]; });
   traceBody.replaceChildren(...cell.trace.slice(0, 6).map(r => {
     const tr = document.createElement('tr');
-    const cellOf = (text: string, cls: string) => { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); };
-    cellOf(r.sn, '');
-    cellOf(r.a1, r.a1.endsWith('PASS') ? 'pass' : 'fail');
-    cellOf(r.a2, r.a2 === '—' ? '' : r.a2.endsWith('PASS') ? 'pass' : 'fail');
-    cellOf(r.dest, r.dest === 'OK' ? 'ok' : 'nok');
+    const td = (text: string, cls: string) => { const c = document.createElement('td'); c.textContent = text; if (cls) c.className = cls; tr.appendChild(c); };
+    const cls = (t: string) => (t === '—' ? '' : t.endsWith('FAIL') ? 'fail' : 'pass');
+    td(r.sn.slice(-6), '');
+    td(r.ri.replace(' OK', ''), cls(r.ri));
+    td(r.a1, cls(r.a1));
+    td(r.a2, cls(r.a2));
+    td(r.dest, r.dest === 'OK' ? 'ok' : 'nok');
     return tr;
   }));
 }
 
 // ---------- start ----------
 const LABELS: LabelDef[] = [
-  { lines: ['Esteira de entrada'], x: -2.1, y: 1.25, z: 0 },
-  { lines: ['Leitura do serial'], x: -1.2, y: 1.65, z: 0 },
-  { lines: ['Testador A · teste inicial'], x: 0, y: 2.35, z: -1.1 },
-  { lines: ['Testador B · reteste'], x: 0, y: 2.35, z: 1.1 },
-  { lines: ['UR10e · garra paralela'], x: 0, y: 2.2, z: 0 },
-  { lines: ['Saída OK'], x: 2.0, y: 1.25, z: 0 },
-  { lines: ['Bandeja NOK'], x: 0.55, y: 1.15, z: 0.57 },
-  { lines: ['Acesso intertravado'], x: 0.95, y: 2.15, z: 1.6 },
-  { lines: ['IHM · rastreabilidade'], x: -2.05, y: 2.0, z: 1.05 },
+  { lines: ['Run-in R1 · 10 posições'], x: -1.25, y: 2.45, z: 0 },
+  { lines: ['Run-in R2 · 10 posições'], x: 1.25, y: 2.45, z: 0 },
+  { lines: ['AFT · 3 testadores, 6 sockets'], x: 0, y: 2.25, z: -1.1 },
+  { lines: ['UR10e fixo · garra paralela'], x: 0, y: 2.0, z: 0.1 },
+  { lines: ['Entrada · leitura do serial'], x: -0.45, y: 1.6, z: 1.9 },
+  { lines: ['Saída OK'], x: 0.45, y: 1.3, z: 1.9 },
+  { lines: ['Calha NOK → caixa trancada'], x: 0, y: 1.0, z: 1.95 },
+  { lines: ['Gaiola NR-12 · porta intertravada'], x: -1.35, y: 2.3, z: 1.6 },
+  { lines: ['IHM · rastreabilidade'], x: -2.55, y: 2.0, z: 1.25 },
 ];
 for (let i = 0; i < 300; i++) cell.step(1 / 30); // 10 s: the cell is already working when the page opens
 cell.resetStats();
 page.start({
   first: 'celula',
   views: {
-    celula: { pos: [3.3, 3.2, 3.6], target: [0, 0.9, 0] },
-    a: { pos: [0.9, 1.75, 0.6], target: [0, 1.1, -0.9] },
-    b: { pos: [-0.9, 1.75, -0.6], target: [0, 1.1, 0.9] },
-    entrada: { pos: [-2.5, 1.9, -1.9], target: [-1.0, 0.9, 0] },
-    cima: { pos: [0, 7.5, 0.01], target: [0, 0, 0] },
+    celula: { pos: [3.4, 3.7, 4.6], target: [0, 0.9, 0.2] },
+    runin: { pos: [0.5, 2.3, 1.15], target: [-0.8, 1.2, -0.05] },
+    aft: { pos: [0.35, 2.45, 1.35], target: [0, 1.05, -0.85] },
+    entrada: { pos: [-1.7, 2.2, 3.4], target: [-0.2, 0.9, 0.8] },
+    cima: { pos: [0, 8.5, 0.31], target: [0, 0, 0.3] },
   },
-  tour: { positions: [[3.4, 2.8, 3.4], [-2.8, 2, 2.2], [1.4, 2.0, 1.0], [-1.4, 2.0, -1.0], [3.0, 2.4, -2.6]], targets: [[0, 0.9, 0], [-1, 0.9, 0], [0, 1.1, -0.9], [0, 1.1, 0.9], [0.5, 0.9, 0.3]], seconds: 45 },
+  tour: { positions: [[3.6, 3.2, 4.2], [-3.2, 2.6, 2.4], [0.8, 1.9, 0.6], [-0.8, 1.9, 0.6], [3.2, 2.6, -2.8]], targets: [[0, 0.9, 0.2], [-0.4, 0.9, 0.6], [-0.8, 1.15, 0], [0.8, 1.15, 0], [0, 1.1, -0.6]], seconds: 50 },
   labels: LABELS,
   step: dt => cell.step(dt),
-  frame: () => { cell.andons.update(performance.now() / 1000); room.ceiling.visible = stage.camera.position.y < room.h - 0.1; },
+  frame: () => { room.ceiling.visible = stage.camera.position.y < room.h - 0.1; },
   panel,
-  shotName: (w, h) => `harman-aft-duo-${w}x${h}.png`,
+  shotName: (w, h) => `harman-runin-aft-${w}x${h}.png`,
 });
 
 declare global {
   interface Window {
     __aft: unknown;
-    __aftBench?: { minutes: number; ok: number; nok: number; retests: number; recovered: number; firstTests: number; maxIkErr: number; minClear: number; minClearAt: string; ms: number };
+    __aftBench?: { minutes: number; ok: number; nok: number; retests: number; recovered: number; firstTests: number; robotUse: number; maxIkErr: number; minClear: number; minClearAt: string; ms: number };
   }
 }
 window.__aft = { cell, stage, panel, setIkIters };
-(window as unknown as { __capa: () => void }).__capa = () => { stage.camera.position.set(3.0, 2.9, 3.1); stage.controls.target.set(0, 0.95, 0); stage.controls.update(); };
+(window as unknown as { __capa: () => void }).__capa = () => { stage.camera.position.set(3.2, 3.3, 4.0); stage.controls.target.set(0, 0.95, 0.1); stage.controls.update(); };
 if (benchMin) {
   const t0 = performance.now();
   for (let i = 0, n = Math.round(benchMin * 60 * 30); i < n; i++) cell.step(1 / 30);
   const s = cell.stats;
   window.__aftBench = {
-    minutes: benchMin, ok: s.ok, nok: s.nok, retests: s.retests, recovered: s.recovered, firstTests: s.firstTests,
+    minutes: benchMin, ok: s.ok, nok: s.nok, retests: s.retests, recovered: s.recovered, firstTests: s.firstTests, robotUse: Math.round((s.robotT / s.t) * 100) / 100,
     maxIkErr: Math.round(s.maxIkErr * 1e4) / 1e4, minClear: Math.round(s.minClear * 1000) / 1000, minClearAt: s.minClearAt, ms: Math.round(performance.now() - t0),
   };
 } else {

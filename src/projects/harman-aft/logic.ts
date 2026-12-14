@@ -1,53 +1,49 @@
-// HARMAN AFT DUO · test and retest rules (pure functions, no three.js).
+// HARMAN Run-in + AFT · process rules (pure functions, no three.js).
 //
-// Each module either has a real defect or not. A real defect fails every test. A good module fails a test only by a
+// Every module first goes through Run-in (burn-in in one of the 20 positions of the two cabinets), then through the
+// AFT functional test (3 testers, 2 sockets each). A module that fails Run-in goes straight to NOK.
+// AFT: a module either has a real defect or not. A real defect fails every test. A good module fails a test only by a
 // contact (seating) failure, with the same chance on any socket. The rates are set so that the share of modules that
-// fail the FIRST test is `firstFail`, and `realShare` of those first failures are real defects (the rest: contact).
-// On the first failure the module is retested on the OTHER tester (instruction of the FA-05 post); a second failure
+// fail the FIRST AFT test is `firstFail`, and `realShare` of those failures are real defects (the rest: contact).
+// On the first AFT failure the module is retested on ANOTHER tester (instruction of the FA-05 post); a second failure
 // sends it to NOK.
 //
-// PROVISIONAL: test time, failure rates and the real/contact split are placeholders until HARMAN sends the logs.
+// PROVISIONAL: Run-in time, test time, failure rates and the real/contact split are placeholders until HARMAN sends
+// the data.
 import type { Rng } from '../../sim/des';
 
-export type TesterId = 'A' | 'B';
-/** 'dedicado': A does the first tests and B only the retests (as in the proposal). 'compartilhado': both testers do
- *  first tests and the retest goes to the opposite one. */
-export type AftMode = 'dedicado' | 'compartilhado';
-
 export interface AftParams {
+  /** Minutes of Run-in per module. */
+  runinMin: number;
+  /** Share of modules that fail Run-in (0–1); they go to NOK. */
+  runinFail: number;
   /** Seconds of one AFT test (from the start signal to the result). */
   testS: number;
-  /** Share of modules that fail the first test (0–1). */
+  /** Share of modules that fail the first AFT test (0–1). */
   firstFail: number;
-  /** Share of the first failures that are real defects (0–1); the rest are contact failures. */
+  /** Share of the first AFT failures that are real defects (0–1); the rest are contact failures. */
   realShare: number;
-  /** Sockets used on each tester (1: the upper one; 2: both). */
-  sockets: 1 | 2;
-  mode: AftMode;
-  /** Seconds between modules arriving on the infeed; 0 = continuous (the belt is always fed). */
-  arrivalS: number;
 }
-export const DEFAULT_AFT: AftParams = { testS: 60, firstFail: 0.05, realShare: 0.3, sockets: 2, mode: 'dedicado', arrivalS: 0 };
+export const DEFAULT_AFT: AftParams = { runinMin: 30, runinFail: 0.01, testS: 60, firstFail: 0.05, realShare: 0.3 };
 
-/** Chance that a good module fails one test by contact, so that the first-test failure rate is `firstFail`. */
+/** Chance that a good module fails one AFT test by contact, so that the first-test failure rate is `firstFail`. */
 export function contactRate(p: Pick<AftParams, 'firstFail' | 'realShare'>) {
   const real = p.firstFail * p.realShare;
   return real >= 1 ? 0 : (p.firstFail - real) / (1 - real);
 }
 
-/** A new module: whether it carries a real defect. */
-export const newUnit = (rng: Rng, p: AftParams) => ({ defect: rng() < p.firstFail * p.realShare });
+/** A new module: whether it fails Run-in, and whether it carries a real defect that the AFT finds. */
+export const newUnit = (rng: Rng, p: AftParams) => ({ runinFail: rng() < p.runinFail, defect: rng() < p.firstFail * p.realShare });
 
-/** Result of one test (true = pass). */
+/** Result of one AFT test (true = pass). */
 export const testPasses = (rng: Rng, p: AftParams, u: { defect: boolean }) => !u.defect && rng() >= contactRate(p);
 
-export const other = (t: TesterId): TesterId => (t === 'A' ? 'B' : 'A');
-
-/** Testers that may take a FIRST test. */
-export const firstTesters = (mode: AftMode): TesterId[] => (mode === 'dedicado' ? ['A'] : ['A', 'B']);
-
 /**
- * Most modules on their first test the sockets may hold at once. With both testers doing first tests, one socket is
- * kept for a retest: if every socket held a failed first test waiting for the other tester, nothing could move.
+ * Most modules on their first AFT test (or waiting for the retest) the sockets may hold at once: one socket is kept for
+ * a retest, otherwise every socket could hold a failed module waiting for another tester and nothing could move.
  */
-export const maxFirstTests = (mode: AftMode, sockets: number) => (mode === 'dedicado' ? sockets : 2 * sockets - 1);
+export const maxFirstTests = (sockets: number) => sockets - 1;
+
+/** Theoretical capacities (modules per hour) of each stage, without the robot. */
+export const runinCapacity = (p: AftParams, positions: number) => (positions * 60) / p.runinMin;
+export const aftCapacity = (p: AftParams, sockets: number) => (sockets * 3600) / (p.testS * (1 + p.firstFail));
