@@ -1,7 +1,7 @@
 // HARMAN Run-in + AFT: one fixed robot serves the two Run-in cabinets and the three AFT testers of the FA-05 post.
 //
 // No shadows and nothing blinking on this page (requested by the user). The NR-12 cage can be hidden ("Gaiola").
-// URL options: ?bench=20 runs 20 simulated minutes at once (default parameters) and publishes window.__aftBench
+// URL options: ?robo=ur10e|ur20|kuka picks the robot (UR10e by default); ?bench=20 runs 20 simulated minutes at once (default parameters) and publishes window.__aftBench
 // (skips the original robot meshes and the HDRI).
 import { pct } from '../../sim/kpi';
 import type { LabelDef } from '../../sim/labels';
@@ -12,7 +12,7 @@ import { $ } from '../../sim/ui/dom';
 import { createPage } from '../../sim/ui/page';
 import { FONT } from '../memory-flow/config';
 import { bar, num } from '../memory-flow/ui/format';
-import { createAftCell, modulesPerHour, setIkIters } from './cell';
+import { ROBOTS, createAftCell, isRobotId, modulesPerHour, setIkIters } from './cell';
 import { DEFAULT_AFT, aftCapacity, runinCapacity, type AftParams } from './logic';
 
 const page = createPage({ stage: { shadowFrustum: { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 60 } }, font: FONT, labelScale: 0.4, labelNear: 1.4 });
@@ -24,7 +24,12 @@ stage.renderer.shadowMap.enabled = false;
 const benchMin = page.num('bench');
 const room = buildRoom(stage.scene, { w: 7.6, d: 6.4, x: -0.3, z: 0.45, band: 0x006397, name: 'FA-05 · RUN-IN + AFT', font: FONT });
 const M = createMaterials();
-const cell = createAftCell(stage.scene, M, FONT);
+const roboParam = new URLSearchParams(location.search).get('robo');
+const robotId = isRobotId(roboParam) ? roboParam : 'ur10e';
+const robot = ROBOTS[robotId];
+// study only: ?tuck= ?ped= ?safe= ?dip= override the robot's travel settings
+const tune = Object.fromEntries((['tuck', 'ped', 'safe', 'dip'] as const).map(k => [k, page.num(k)]).filter(([, x]) => (x as number) > 0));
+const cell = createAftCell(stage.scene, M, FONT, robotId, tune);
 
 // ---------- parameters ----------
 const PKEY = 'harman-runin-aft.params.v1';
@@ -55,12 +60,24 @@ $<HTMLFormElement>('params').addEventListener('submit', e => {
   cell.reset();
   $('p-status').textContent = 'Aplicado. A célula recomeçou com o Run-in cheio e os indicadores zerados.';
 });
+const roboSel = $<HTMLSelectElement>('p-robo');
+roboSel.value = robotId;
+roboSel.onchange = () => {
+  const u = new URL(location.href);
+  if (roboSel.value === 'ur10e') u.searchParams.delete('robo'); else u.searchParams.set('robo', roboSel.value);
+  location.assign(u.toString());
+};
+if (robotId !== 'ur10e') {
+  $('robot-note').textContent = robotId === 'kuka'
+    ? 'Robô industrial KUKA KR 10 R1440-2 (só dentro da gaiola fechada), medidas e velocidades da ficha da KUKA; forma simplificada.'
+    : 'Cobot UR20, medidas e velocidades da ficha da Universal Robots; forma simplificada.';
+}
 const cageBtn = $('b-cage');
 cageBtn.onclick = () => { cell.setCage(!cell.cageOn); cageBtn.setAttribute('aria-pressed', String(cell.cageOn)); };
 
 // ---------- panel ----------
 const capBody = $<HTMLTableSectionElement>('cap-rows');
-const capRows = ['Run-in · 20 posições', 'AFT · 6 sockets', 'Robô UR10e'].map(n => { const tr = capBody.insertRow(); tr.insertCell().textContent = n; tr.insertCell(); tr.insertCell(); return tr; });
+const capRows = ['Run-in · 20 posições', 'AFT · 6 sockets', `Robô ${robotId === 'kuka' ? 'KUKA' : robot.label}`].map(n => { const tr = capBody.insertRow(); tr.insertCell().textContent = n; tr.insertCell(); tr.insertCell(); return tr; });
 const traceBody = $<HTMLTableSectionElement>('trace-rows');
 function panel() {
   const s = cell.stats, p = cell.params, mph = modulesPerHour(s), T = Math.max(1, s.t), done = s.ok + s.nok;
@@ -105,10 +122,10 @@ const LABELS: LabelDef[] = [
   { lines: ['Run-in R1 · 10 posições'], x: -1.5, y: 2.45, z: 0 },
   { lines: ['Run-in R2 · 10 posições'], x: 1.5, y: 2.45, z: 0 },
   { lines: ['AFT · 3 testadores, 6 sockets'], x: 0, y: 2.25, z: -1.1 },
-  { lines: ['UR10e fixo · garra paralela'], x: 0, y: 2.0, z: 0.1 },
-  { lines: ['Entrada · leitura do serial'], x: -0.2, y: 1.6, z: 1.9 },
-  { lines: ['Saída OK'], x: 0.33, y: 1.3, z: 1.9 },
-  { lines: ['Gaveta NOK trancada (abre por fora)'], x: 0.78, y: 1.25, z: 1.8 },
+  { lines: [`${robot.label} fixo · garra paralela`], x: 0, y: 2.0, z: 0.1 },
+  { lines: ['Entrada · leitura do serial'], x: -0.22, y: 1.6, z: 1.9 },
+  { lines: ['Saída OK'], x: 0.22, y: 1.3, z: 1.9 },
+  { lines: ['Caixa NOK (quarentena, com cadeado)'], x: 0.86, y: 1.3, z: -0.6 },
   { lines: ['Gaiola NR-12 · porta com trava e bloqueio'], x: -1.3, y: 2.5, z: 1.6 },
   { lines: ['Corredor de manutenção'], x: -0.75, y: 0.35, z: 0.6 },
   { lines: ['Emergência · acesso · rearme'], x: -1.95, y: 1.75, z: 1.75 },

@@ -335,7 +335,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
     for (const s of [-1, 1]) g.add(at(box(0.2, 0.012, 0.05, M.yellow), 0, oy0 + 0.056, -(SEAT_IN + ROTARY_D) + s * 0.12));
     g.add(at(box(0.11, 0.3, 0.1, M.black), 0.2, oy0 + 0.18, -rd + 0.07)); // label printer and scanner at the back
     // light curtains at the sides of the recess
-    for (const s of [-1, 1]) part(`cortina de luz ${label}`, s * (ow / 2 + 0.03), (oy0 + oy1) / 2, 0.02, 0.035, oy1 - oy0 + 0.06, 0.035, M.yellow);
+    for (const s of [-1, 1]) part(`cortina de luz ${label}`, s * (ow / 2 + 0.03), (oy0 + oy1) / 2, 0.02, 0.035, oy1 - oy0 - 0.02, 0.035, M.yellow); // as tall as the recess
     const L = lamps(g, -(ow / 2 + side / 2 + 0.005), y);
     // upper panel: name, status display
     const scr = screen('laser', 0.3, 0.18);
@@ -399,7 +399,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
     g.add(at(box(fw, 0.012, 0.006, panelBlue), 0, fTop - 0.006, 0.003));
     const L = lamps(g, wx + (fw / 2 - wx) / 2, y);
     // light curtains at the front posts, emergency stop on the right post
-    for (const s of [-1, 1]) part(`cortina de luz ${label}`, s * (w / 2 - t - 0.02), top + 0.35, 0.02, 0.035, 0.6, 0.035, M.yellow);
+    for (const s of [-1, 1]) part(`cortina de luz ${label}`, s * (w / 2 - t - 0.02), (top + uy) / 2 + 0.01, 0.02, 0.035, uy - top - 0.04, 0.035, M.yellow); // bench to upper cabinet
     machineEstop(g, w / 2 - t / 2, top - 0.1, 0);
     // instruments under the bench
     for (let i = 0; i < 3; i++) {

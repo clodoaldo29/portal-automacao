@@ -25,7 +25,7 @@
         <button id="v-celula" aria-pressed="true" title="Vista geral da célula">Célula</button>
         <button id="v-runin" aria-pressed="false" title="Armário de Run-in R1, visto de dentro da célula">Run-in</button>
         <button id="v-aft" aria-pressed="false" title="Bancada AFT com os 3 testadores, vista de dentro da célula">AFT</button>
-        <button id="v-entrada" aria-pressed="false" title="Esteiras de entrada e saída e a gaveta NOK">Entrada</button>
+        <button id="v-entrada" aria-pressed="false" title="Esteiras de entrada e saída">Entrada</button>
         <button id="v-cima" aria-pressed="false" title="Vista superior">De cima</button>
         <button id="v-tour" aria-pressed="false" title="Passeio automático pela cena">Tour</button>
       </div>
@@ -126,6 +126,15 @@
       <form id="params" class="params">
         <p class="warn">Valores provisórios: tempo de Run-in, tempo do teste AFT, taxas de falha e medidas do módulo, dos armários e dos testadores. Aguardam os dados da HARMAN.</p>
         <fieldset>
+          <legend>Robô</legend>
+          <label>Modelo<select id="p-robo">
+            <option value="ur10e">UR10e · cobot, 1,30 m, 12,5 kg</option>
+            <option value="ur20">UR20 · cobot, 1,75 m, 20 kg</option>
+            <option value="kuka">KUKA KR 10 R1440-2 · industrial, 1,44 m, 10 kg</option>
+          </select></label>
+          <p class="hint">Trocar o robô recarrega a página com o mesmo layout. Medidas e velocidades das fichas técnicas; tempos de movimento provisórios.</p>
+        </fieldset>
+        <fieldset>
           <legend>Run-in</legend>
           <div class="two">
             <label>Tempo de Run-in (min)<input id="p-runin" type="number" min="1" max="600" step="1" inputmode="numeric"></label>
@@ -149,7 +158,7 @@
     </section>
 
     <footer>Arraste para girar · role para zoom · botão direito move<br><br>
-      Posto FA-05 da HARMAN Brazil Automotive: um robô fixo no centro atende os 2 armários de Run-in (20 posições) e os 3 testadores AFT (6 sockets). Na primeira falha do AFT, o módulo é retestado em outro testador (instrução do posto). Cada etapa fica registrada por serial e os NOK caem numa gaveta trancada, que só abre por fora da gaiola. Gaiola fechada conforme a NR-12, a validar na apreciação de riscos. Cobot UR10e com a cinemática do ROS-Industrial universal_robot e modelos 3D originais (<a href="/licencas/LICENSE-UR10e.txt">licença BSD</a>). Medidas lidas de fotos e do layout. Estudo conceitual. <a href="/">Portal</a></footer>
+      Posto FA-05 da HARMAN Brazil Automotive: um robô fixo no centro atende os 2 armários de Run-in (20 posições) e os 3 testadores AFT (6 sockets). Na primeira falha do AFT, o módulo é retestado em outro testador (instrução do posto). Cada etapa fica registrada por serial e os NOK vão para uma caixa vermelha de quarentena com cadeado, esvaziada pela Qualidade com o robô parado. Gaiola fechada conforme a NR-12, a validar na apreciação de riscos. <span id="robot-note">Cobot UR10e com a cinemática do ROS-Industrial universal_robot e modelos 3D originais (<a href="/licencas/LICENSE-UR10e.txt">licença BSD</a>).</span> Medidas lidas de fotos e do layout. Estudo conceitual. <a href="/">Portal</a></footer>
   </aside>
 </div>
 <script type="module" src="/src/projects/harman-aft/main.ts"></script>
