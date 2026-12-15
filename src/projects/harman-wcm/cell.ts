@@ -63,7 +63,7 @@ const WIN = { w: 0.27, h: 0.17 };
 const AFT = { x: 1.05, z0: -0.575, z1: 0.575, depth: 1.15, cols: [-0.285, 0.285], rows: [1.42, 1.0], y0: 0.75, y1: 1.65, h: 1.95 };
 /** Laser Mark (front 0.8 m wide, 1.15 deep) and CSL (0.95 × 1.0) side by side on the south side, fronts 1.05 m from the robot. */
 const LASER = { x0: 0.05, x1: 0.85, z: 1.05, depth: 1.15, y: 1.06, h: 1.95 };
-const CSL = { x0: -0.95, x1: 0.0, z: 1.05, depth: 1.0, y: 1.06, h: 1.8 };
+const CSL = { x0: -0.95, x1: 0.0, z: 1.05, depth: 1.0, y: 1.06, h: LASER.h };
 /**
  * Infeed belt along x, 0.8 m north of the robot: it starts right after the end of FA02 (drawing x 5.55), where the
  * operator puts the module on it; the FA-03 row is set back by LINE_DY so the machine fronts line up with the back edge
@@ -71,7 +71,7 @@ const CSL = { x0: -0.95, x1: 0.0, z: 1.05, depth: 1.0, y: 1.06, h: 1.8 };
  */
 const LINE_DY = 0.2;
 const IN = { z: -0.8, x0: dwg(5.57, 0)[0], x1: -0.13, top: 0.8, pick: -0.25, speed: 0.15, w: 0.3 };
-const OUT = { z: 0.72, x0: IN.x1, x1: IN.x0, top: 0.85, place: -0.25, speed: 0.2, w: 0.22 };
+const OUT = { z: 0.72, x0: IN.x1, x1: IN.x0, top: 0.85, place: -0.25, speed: 0.2, w: IN.w };
 /**
  * NOK: red quarantine box (lid with a slot and a padlock) on a stand next to the end of the infeed belt. The robot drops
  * the module through the slot; quality empties it with the robot stopped (access through the door).
@@ -289,59 +289,165 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
     shadowify(st.g);
   }
 
-  // Laser Mark + label (one window, faces the robot (−x)) and CSL (one window, faces the robot (−z))
-  function processMachine(kind: 'laser' | 'csl', label: string, x: number, z: number, ry: number, w: number, depth: number, y: number, h: number) {
-    const st = station(label, x, z, ry, { w, depth, y0: y - 0.25, y1: y + 0.25, h, cols: [0], rows: [y], body: white });
-    st.g.add(at(box(w * 0.9, 0.02, 0.004, M.yellow), 0, y - 0.32, 0.002));
-    for (const s of [-1, 1]) st.g.add(at(box(0.03, 0.5, 0.03, M.yellow), s * (WIN.w / 2 + 0.09), y, 0.016)); // light curtain columns at the window
-    const L = lamps(st.g, WIN.w / 2 + 0.16, y);
-    const p = plate(label, Math.min(0.5, w * 0.6), 0.07);
-    p.position.set(0, y + 0.4, 0.004);
-    st.g.add(p);
-    const scr = screen(kind, 0.3, 0.18);
-    scr.position.set(-w / 4, y + 0.62, 0.004);
-    st.g.add(at(box(0.33, 0.21, 0.01, M.black), -w / 4, y + 0.62, -0.002));
-    st.g.add(scr);
-    slots.push({ id: kind === 'laser' ? 'LASER' : 'CSL', kind, g: st.seat(0, y), n: st.inward, state: 'free', unit: null, t: 0, firstLoad: false, show: s => lampShow(L, s) });
-    if (kind === 'laser') {
-      // rotary fixture: a dark plate between the two fixtures, turning with the table
-      const rotary = newRotary(kind);
-      rotaries.push(rotary);
-      rotary.n.copy(st.inward);
-      rotary.pivot.copy(st.seat(0, y)).addScaledVector(st.inward, ROTARY_D);
-      const pl = at(box(WIN.w - 0.05, WIN.h - 0.03, 0.012, std(0x23272e, 0.3, 0.5)), 0, 0, 0);
-      pl.position.copy(rotary.pivot);
-      pl.rotation.y = Math.atan2(st.inward.x, st.inward.z);
-      scene.add(pl);
-      rotary.plate = pl;
-    }
-    shadowify(st.g);
-    return st;
+  // Laser Mark + label and CSL, both facing the robot (−z), modelled on the posts in the HARMAN video
+  /** Group for a machine whose front face is at world (x, z), turned by ry (local +z points to the robot); `part` adds an obstacle. */
+  function machineFrame(x: number, z: number, ry: number) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = ry;
+    scene.add(g);
+    g.updateMatrixWorld(true);
+    const part = (pname: string, lx: number, y: number, lz: number, w: number, h: number, d: number, mat: THREE.Material, geo?: THREE.Object3D) => {
+      g.add(geo ? at(geo, lx, y, lz) : at(box(w, h, d, mat), lx, y, lz));
+      const bb = new THREE.Box3(new THREE.Vector3(lx - w / 2, y - h / 2, lz - d / 2), new THREE.Vector3(lx + w / 2, y + h / 2, lz + d / 2)).applyMatrix4(g.matrixWorld);
+      obstacles.push({ name: pname, box: bb });
+    };
+    const seat = (c: number, r: number) => g.localToWorld(new THREE.Vector3(c, r, -SEAT_IN));
+    const inward = new THREE.Vector3(0, 0, -1).transformDirection(g.matrixWorld);
+    return { g, part, seat, inward };
   }
-  processMachine('laser', 'LASER MARK + ETIQUETA', (LASER.x0 + LASER.x1) / 2, LASER.z, Math.PI, LASER.x1 - LASER.x0, LASER.depth, LASER.y, LASER.h);
-  processMachine('csl', 'CSL', (CSL.x0 + CSL.x1) / 2, CSL.z, Math.PI, CSL.x1 - CSL.x0, CSL.depth, CSL.y, CSL.h);
+  const edgeGrey = std(0x5b616a, 0.3, 0.5), lining = std(0xd9dde2, 0.05, 0.7), instrument = std(0xb4b9bf, 0.5, 0.4);
+  /** Mushroom emergency stop on a yellow box (local frame of g), facing +z. */
+  function machineEstop(g: THREE.Group, x: number, y: number, zf: number) {
+    g.add(at(box(0.07, 0.07, 0.05, M.yellow), x, y, zf + 0.025));
+    g.add(at(cyl(0.022, 0.022, 0.03, std(0xd62828, 0.1, 0.4), 16), x, y, zf + 0.065).rotateX(Math.PI / 2));
+  }
+  /**
+   * Laser Mark (as in the video): white cabinet with dark edges and a stack light; in the middle a large open recess with
+   * light curtains at its sides and the rotary table at its floor (two fixtures back to back); the panel with the display
+   * above it; start button, emergency stop and the control panel below; casters.
+   */
+  function laserMachine(label: string, x: number, z: number, ry: number, w: number, depth: number, y: number, h: number) {
+    const st = machineFrame(x, z, ry), { g, part } = st;
+    const ow = 0.56, oy0 = y - 0.2, oy1 = y + 0.26, rd = 0.45, side = (w - ow) / 2;
+    part(label, 0, oy0 / 2 + 0.04, -depth / 2, w, oy0 - 0.08, depth, white); // lower cabinet (on casters)
+    part(label, 0, (oy1 + h) / 2, -depth / 2, w, h - oy1, depth, white); // upper cabinet
+    for (const s of [-1, 1]) part(label, s * (ow / 2 + side / 2), (oy0 + oy1) / 2, -depth / 2, side, oy1 - oy0, depth, white); // beside the recess
+    part(label, 0, (oy0 + oy1) / 2, -rd - (depth - rd) / 2, ow, oy1 - oy0, depth - rd, lining); // back of the recess
+    part(`mesa giratória ${label}`, 0, oy0 + 0.015, -rd / 2, ow, 0.03, rd, M.black); // recess floor
+    // dark edges of the cabinet and the band over the recess
+    for (const s of [-1, 1]) g.add(at(box(0.035, h - 0.08, 0.012, edgeGrey), s * (w / 2 - 0.0175), h / 2 + 0.04, 0.006));
+    g.add(at(box(w, 0.035, 0.012, edgeGrey), 0, oy1 + 0.02, 0.006));
+    g.add(at(box(w, 0.035, 0.012, edgeGrey), 0, h - 0.0175, 0.006));
+    g.add(at(box(w - 0.07, 0.025, 0.012, edgeGrey), 0, oy0 - 0.012, 0.006));
+    // rotary table: round top at the recess floor (the vertical plate between the fixtures turns with it)
+    g.add(at(cyl(0.19, 0.19, 0.02, std(0x8d939b, 0.6, 0.35), 40), 0, oy0 + 0.04, -(SEAT_IN + ROTARY_D)));
+    for (const s of [-1, 1]) g.add(at(box(0.2, 0.012, 0.05, M.yellow), 0, oy0 + 0.056, -(SEAT_IN + ROTARY_D) + s * 0.12));
+    g.add(at(box(0.11, 0.3, 0.1, M.black), 0.2, oy0 + 0.18, -rd + 0.07)); // label printer and scanner at the back
+    // light curtains at the sides of the recess
+    for (const s of [-1, 1]) part(`cortina de luz ${label}`, s * (ow / 2 + 0.03), (oy0 + oy1) / 2, 0.02, 0.035, oy1 - oy0 + 0.06, 0.035, M.yellow);
+    const L = lamps(g, -(ow / 2 + side / 2 + 0.005), y);
+    // upper panel: name, status display
+    const scr = screen('laser', 0.3, 0.18);
+    scr.position.set(0, oy1 + 0.2, 0.004);
+    g.add(at(box(0.33, 0.21, 0.01, M.black), 0, oy1 + 0.2, -0.002));
+    g.add(scr);
+    const p = plate(label, Math.min(0.5, w * 0.6), 0.07);
+    p.position.set(0, oy1 + 0.42, 0.004);
+    g.add(p);
+    // lower cabinet: start button, emergency stop, control panel
+    g.add(at(cyl(0.018, 0.018, 0.02, std(0x16a34a, 0.1, 0.4), 16), -w / 2 + 0.15, oy0 - 0.12, 0.01).rotateX(Math.PI / 2));
+    machineEstop(g, -w / 2 + 0.15, oy0 - 0.24, 0);
+    g.add(at(box(0.22, 0.3, 0.012, std(0x4a4f57, 0.3, 0.5)), 0.05, oy0 - 0.33, 0.006));
+    g.add(at(box(0.12, 0.05, 0.006, std(0x0f1a14, 0.2, 0.5)), 0.05, oy0 - 0.24, 0.014));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(at(cyl(0.03, 0.03, 0.04, M.dark, 12), sx * (w / 2 - 0.08), 0.02, -depth / 2 + sz * (depth / 2 - 0.08)).rotateZ(Math.PI / 2));
+    // stack light
+    g.add(at(cyl(0.015, 0.015, 0.1, M.alu, 8), w / 2 - 0.12, h + 0.05, -0.15));
+    [0x22c55e, 0xf59e0b, 0xef4444].forEach((c, i) => g.add(at(cyl(0.035, 0.035, 0.06, std(c, 0.1, 0.4), 16), w / 2 - 0.12, h + 0.13 + i * 0.065, -0.15)));
+    slots.push({ id: 'LASER', kind: 'laser', g: st.seat(0, y), n: st.inward, state: 'free', unit: null, t: 0, firstLoad: false, show: s => lampShow(L, s) });
+    // rotary fixture: a dark plate between the two fixtures, turning with the table
+    const rotary = newRotary('laser');
+    rotaries.push(rotary);
+    rotary.n.copy(st.inward);
+    rotary.pivot.copy(st.seat(0, y)).addScaledVector(st.inward, ROTARY_D);
+    const pl = at(box(WIN.w - 0.05, WIN.h - 0.03, 0.012, std(0x23272e, 0.3, 0.5)), 0, 0, 0);
+    pl.position.copy(rotary.pivot);
+    pl.rotation.y = Math.atan2(st.inward.x, st.inward.z);
+    scene.add(pl);
+    rotary.plate = pl;
+    shadowify(g);
+  }
+  /**
+   * CSL: open aluminium-profile station (as in the video) under an upper cabinet like the Laser Mark's (white, dark
+   * edges, status display, name plate, stack light). Bench top with the test fixture (window for the module), light
+   * curtains at the front posts, white panels at the sides and back and the test instruments stacked under the bench.
+   */
+  function cslMachine(label: string, x: number, z: number, ry: number, w: number, depth: number, y: number, h: number) {
+    const st = machineFrame(x, z, ry), { g, part } = st;
+    const t = 0.04, top = y - 0.13, fw = 0.42, fd = 0.35, fTop = y + 0.2, fixture = std(0x3a3f47, 0.3, 0.5), uy = y + 0.26;
+    for (const sx of [-1, 1]) for (const sz of [0, 1]) part(`perfil ${label}`, sx * (w / 2 - t / 2), uy / 2, -t / 2 - sz * (depth - t), t, uy, t, M.alu);
+    for (const yy of [top]) {
+      for (const sz of [0, 1]) g.add(at(box(w, t, t, M.alu), 0, yy, -t / 2 - sz * (depth - t)));
+      for (const sx of [-1, 1]) g.add(at(box(t, t, depth, M.alu), sx * (w / 2 - t / 2), yy, -depth / 2));
+    }
+    part(`bancada ${label}`, 0, top, -depth / 2, w - 2 * t, 0.03, depth - 0.02, std(0xdfe3e7, 0.05, 0.6));
+    // white panels at the sides and back, above the bench
+    for (const sx of [-1, 1]) part(`painel ${label}`, sx * (w / 2 - t / 2), (top + uy) / 2, -depth / 2 - 0.05, 0.01, uy - top, depth - 0.2, white);
+    part(`painel ${label}`, 0, (top + uy) / 2, -depth + 0.01, w - 2 * t, uy - top, 0.01, white);
+    // upper cabinet, as on the Laser Mark
+    part(label, 0, (uy + h) / 2, -depth / 2, w, h - uy, depth, white);
+    for (const s of [-1, 1]) g.add(at(box(0.035, h - uy, 0.012, edgeGrey), s * (w / 2 - 0.0175), (uy + h) / 2, 0.006));
+    g.add(at(box(w, 0.035, 0.012, edgeGrey), 0, uy + 0.02, 0.006));
+    g.add(at(box(w, 0.035, 0.012, edgeGrey), 0, h - 0.0175, 0.006));
+    // test fixture on the bench: window for the module, facing the robot
+    const fy0 = top + 0.015, wx = WIN.w / 2, wy0 = y - WIN.h / 2, wy1 = y + WIN.h / 2;
+    for (const s of [-1, 1]) part(`dispositivo ${label}`, s * (wx + (fw / 2 - wx) / 2), (fy0 + fTop) / 2, -fd / 2, fw / 2 - wx, fTop - fy0, fd, fixture);
+    part(`dispositivo ${label}`, 0, (fy0 + wy0) / 2, -fd / 2, WIN.w, wy0 - fy0, fd, fixture);
+    part(`dispositivo ${label}`, 0, (wy1 + fTop) / 2, -fd / 2, WIN.w, fTop - wy1, fd, fixture);
+    part(`dispositivo ${label}`, 0, y, -0.1 - (fd - 0.1) / 2, WIN.w, WIN.h, fd - 0.1, fixture);
+    for (const cx of [-0.06, 0.06]) g.add(at(box(0.045, 0.03, 0.02, std(0x2b2f36, 0.3, 0.5)), cx, y - 0.02, -0.09)); // contacts
+    g.add(at(box(fw, 0.012, 0.006, panelBlue), 0, fTop - 0.006, 0.003));
+    const L = lamps(g, wx + (fw / 2 - wx) / 2, y);
+    // light curtains at the front posts, emergency stop on the right post
+    for (const s of [-1, 1]) part(`cortina de luz ${label}`, s * (w / 2 - t - 0.02), top + 0.35, 0.02, 0.035, 0.6, 0.035, M.yellow);
+    machineEstop(g, w / 2 - t / 2, top - 0.1, 0);
+    // instruments under the bench
+    for (let i = 0; i < 3; i++) {
+      const yy = 0.12 + i * 0.25;
+      part(`instrumentos ${label}`, 0, yy, -depth / 2, w - 2 * t - 0.04, 0.2, depth - 0.25, instrument);
+      for (let k = 0; k < 6; k++) g.add(at(box(0.012, 0.12, 0.004, M.dark), -0.3 + k * 0.025, yy, -0.124));
+      g.add(at(box(0.05, 0.02, 0.004, std(0xc81e1e, 0.1, 0.5)), 0.28, yy + 0.06, -0.124));
+    }
+    // upper panel: status display, name plate; stack light on top
+    const scr = screen('csl', 0.3, 0.18);
+    scr.position.set(0, uy + 0.2, 0.004);
+    g.add(at(box(0.33, 0.21, 0.01, M.black), 0, uy + 0.2, -0.002));
+    g.add(scr);
+    const p = plate(label, 0.3, 0.07);
+    p.position.set(0, uy + 0.42, 0.004);
+    g.add(p);
+    g.add(at(cyl(0.015, 0.015, 0.1, M.alu, 8), w / 2 - 0.12, h + 0.05, -0.15));
+    [0x22c55e, 0xf59e0b, 0xef4444].forEach((c, i) => g.add(at(cyl(0.035, 0.035, 0.06, std(c, 0.1, 0.4), 16), w / 2 - 0.12, h + 0.13 + i * 0.065, -0.15)));
+    slots.push({ id: 'CSL', kind: 'csl', g: st.seat(0, y), n: st.inward, state: 'free', unit: null, t: 0, firstLoad: false, show: s => lampShow(L, s) });
+    shadowify(g);
+  }
+  laserMachine('LASER MARK + ETIQUETA', (LASER.x0 + LASER.x1) / 2, LASER.z, Math.PI, LASER.x1 - LASER.x0, LASER.depth, LASER.y, LASER.h);
+  cslMachine('CSL', (CSL.x0 + CSL.x1) / 2, CSL.z, Math.PI, CSL.x1 - CSL.x0, CSL.depth, CSL.y, CSL.h);
   const aftSlots = slots.filter(s => s.kind === 'aft'), laserSlot = slots.find(s => s.kind === 'laser')!, cslSlot = slots.find(s => s.kind === 'csl')!;
 
-  // ---------- the other posts of the drawing (context: blocks with their names) ----------
+  // ---------- the other posts of the drawing (context: blocks with their names), hidden unless "Layout" is on ----------
+  const layout = new THREE.Group();
+  layout.visible = false;
+  scene.add(layout);
   /**
    * A post of the drawing, for context: a bench (top at `bench`) and, for the machine cells, an aluminium-profile frame up
    * to `h` (posts and top rails only, so it does not hide the cell). Plate with the name on the aisle side.
    */
   function block(name: string, x0: number, x1: number, y0: number, y1: number, bench: number, h: number, faceSouth = true, mat: THREE.Material = table) {
     const [ax, az] = dwg(x0, y1), [bx, bz] = dwg(x1, y0), cx = (ax + bx) / 2, cz = (az + bz) / 2, w = bx - ax, d = bz - az;
-    solid(name, cx, bench / 2, cz, w, bench, d, mat);
+    solid(name, cx, bench / 2, cz, w, bench, d, mat, layout);
     if (h > bench) {
       const t = 0.035;
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) scene.add(at(box(t, h - bench, t, M.alu), cx + sx * (w / 2 - t / 2), (h + bench) / 2, cz + sz * (d / 2 - t / 2)));
-      for (const sz of [-1, 1]) scene.add(at(box(w, t, t, M.alu), cx, h - t / 2, cz + sz * (d / 2 - t / 2)));
-      for (const sx of [-1, 1]) scene.add(at(box(t, t, d, M.alu), cx + sx * (w / 2 - t / 2), h - t / 2, cz));
-      scene.add(at(box(w * 0.5, 0.25, d * 0.4, M.cabinet), cx, bench + 0.125, cz)); // fixture on the bench
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) layout.add(at(box(t, h - bench, t, M.alu), cx + sx * (w / 2 - t / 2), (h + bench) / 2, cz + sz * (d / 2 - t / 2)));
+      for (const sz of [-1, 1]) layout.add(at(box(w, t, t, M.alu), cx, h - t / 2, cz + sz * (d / 2 - t / 2)));
+      for (const sx of [-1, 1]) layout.add(at(box(t, t, d, M.alu), cx + sx * (w / 2 - t / 2), h - t / 2, cz));
+      layout.add(at(box(w * 0.5, 0.25, d * 0.4, M.cabinet), cx, bench + 0.125, cz)); // fixture on the bench
     }
     if (bench < 0.5) return; // low items (pallet): no plate
     const p = plate(name, Math.min(0.6, w * 0.85), 0.07);
     p.position.set(cx, bench - 0.1, faceSouth ? bz + 0.001 : az - 0.001);
     if (!faceSouth) p.rotation.y = Math.PI;
-    scene.add(p);
+    layout.add(p);
   }
   const table = std(0xd2d6db, 0.1, 0.6);
   block('TESTE FUNCIONAL 1', 0.4, 1.27, 3.78 + LINE_DY, 4.9 + LINE_DY, 0.9, 1.9);
@@ -357,8 +463,8 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   block('PALLET', 1.35, 2.37, 1.25, 2.37, 0.15, 0, false, std(0xa57a45, 0.05, 0.8));
   block('CAIXA VAZIA', 0.7, 1.18, 0.72, 1.9, 0.9, 1.6, false);
   // pallet load and the packing tape roll (visual)
-  { const [px, pz] = dwg(1.86, 1.81); scene.add(at(box(0.9, 0.7, 0.9, std(0xc9a46a, 0.05, 0.85)), px, 0.5, pz)); }
-  { const [px, pz] = dwg(3.43, 1.38); scene.add(at(cyl(0.12, 0.12, 0.08, M.dark, 20), px, 0.94, pz)); }
+  { const [px, pz] = dwg(1.86, 1.81); layout.add(at(box(0.9, 0.7, 0.9, std(0xc9a46a, 0.05, 0.85)), px, 0.5, pz)); }
+  { const [px, pz] = dwg(3.43, 1.38); layout.add(at(cyl(0.12, 0.12, 0.08, M.dark, 20), px, 0.94, pz)); }
 
   // ---------- belts (along x) ----------
   const inTex = buildConveyor(scene, M, new Track([line(IN.x0, IN.z, IN.x1, IN.z)], false), IN.w, IN.top, { evenLegs: true });
@@ -594,7 +700,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   const outerPose = (s: Slot) => facePose(_v.copy(s.g).addScaledVector(s.n, -OUTER), s.n);
   const PICK_Y = IN.top + MOD.t / 2 + 0.001, PLACE_Y = OUT.top + MOD.t / 2 + 0.003, NOK_Y = NOKB.top + MOD.t / 2 + 0.006;
   const pickPose = downPose(IN.pick, PICK_Y, IN.z, Math.PI / 2), pickAbove = downPose(IN.pick, PICK_Y + 0.12, IN.z, Math.PI / 2);
-  const placePose = downPose(OUT.place, PLACE_Y, OUT.z), placeAbove = downPose(OUT.place, PLACE_Y + 0.12, OUT.z);
+  const placePose = downPose(OUT.place, PLACE_Y, OUT.z, Math.PI / 2), placeAbove = downPose(OUT.place, PLACE_Y + 0.12, OUT.z, Math.PI / 2); // across the belt, as on the infeed
   const nokPose = downPose(NOKB.x, NOK_Y, NOK_Z), nokAbove = downPose(NOKB.x, NOK_Y + 0.12, NOK_Z);
   const idle: Pose = [-Math.PI / 2, TUCK, SAFE - shoulder(), 0, -Math.PI];
   upgradeArm(scene, arm, idle, ROBOT.model);
@@ -985,12 +1091,12 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
     outTex.offset.x = (outTex.offset.x - OUT.speed * dt / 0.25) % 1;
     const outQ = outs.slice().sort((a, b) => a.z - b.z);
     outQ.forEach((u, i) => {
-      const limit = i === 0 ? OUT_STOP + 0.011 + MOD.l / 2 : outQ[i - 1].z + MOD.l + 0.03;
+      const limit = i === 0 ? OUT_STOP + 0.011 + MOD.h / 2 : outQ[i - 1].z + 0.2; // across the belt, 0.2 m apart as on the infeed
       u.z = Math.max(limit, u.z - OUT.speed * dt);
       u.obj.position.x = u.z;
     });
     const first = outQ[0];
-    if (first && first.z <= OUT_STOP + 0.011 + MOD.l / 2 + 1e-6) {
+    if (first && first.z <= OUT_STOP + 0.011 + MOD.h / 2 + 1e-6) {
       outWait += dt;
       if (outWait >= OUT_TAKE) { scene.remove(first.obj); outs.splice(outs.indexOf(first), 1); outWait = 0; }
     } else outWait = 0;
@@ -1104,6 +1210,9 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
     get trace() { return trace; },
     resetStats() { stats = newStats(); },
     setCage(on: boolean) { cageOn = on; cage.visible = on; },
+    /** The rest of the FA-03 layout around the cell (for demonstrations); off by default. */
+    setLayout(on: boolean) { layout.visible = on; },
+    get layoutOn() { return layout.visible; },
     get cageOn() { return cageOn; },
     clearance,
   };

@@ -184,7 +184,7 @@
     "name": "WCM · AFT, Laser e CSL",
     "status": "estudo",
     "description": "Célula robotizada do posto FA-03 WCM, no layout da HARMAN: numa célula separada à direita do FA02, ligada por esteiras, um robô fixo (UR10e, UR20 ou KUKA, à escolha) abre a tampa de cada uma das 4 caixas do AFT, coloca o módulo, fecha e aperta o início; depois carrega o Laser Mark com etiqueta e o CSL e devolve os módulos pela esteira da embalagem manual, dentro de uma gaiola NR-12 com porta com trava e bloqueio, emergências e rearme (a gaiola pode ser ocultada). Na primeira falha do AFT, o módulo é retestado em outra caixa; reprovados vão para uma caixa NOK vermelha com cadeado. O Laser usa mesa giratória de dois berços, como no posto atual. Compara a vazão e os operadores de hoje com os da célula e registra cada etapa por serial. Tempos do balanceamento da HARMAN; taxas de falha provisórias.",
-    "metrics": { "uph": "≈ 79 módulos/h", "robots": "1× UR10e fixo (ou UR20 / KUKA)", "models": "Módulo WCM", "stations": "AFT (4) + Laser + CSL" },
+    "metrics": { "uph": "≈ 78 módulos/h", "robots": "1× UR10e fixo (ou UR20 / KUKA)", "models": "Módulo WCM", "stations": "AFT (4) + Laser + CSL" },
     "metricLabels": { "uph": "Vazão (estimada)", "robots": "Robô", "models": "Produto", "stations": "Máquinas" },
     "cover": "capas/harman-wcm.png",
     "url": "projetos/harman-wcm/",

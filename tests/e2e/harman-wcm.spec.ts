@@ -4,9 +4,9 @@ import { expect, test } from '@playwright/test';
 // parameters: AFT 141 s per box, Laser Mark 31 s, CSL 24.5 s (HARMAN line balance), 5% first AFT failures (30% of
 // them real defects, provisional). The fixed robot must reach every point (IK error under 1 cm) and never touch anything:
 // the collision check (src/sim/robots/collision.ts) must report a positive clearance during the whole run.
-// Since 15/12/2026 the robot also opens each AFT lid, closes it and presses start (84 → 79 per hour).
+// Since 15/12/2026 the robot also opens each AFT lid, closes it and presses start, and puts the module across the outfeed (84 → 78 per hour).
 // When the cell logic or its defaults change on purpose, re-measure and update in the same commit.
-const REFERENCE = { minutes: 60, ok: 79, nok: 1 };
+const REFERENCE = { minutes: 60, ok: 78, nok: 1 };
 
 type Stats = { ok: number; nok: number; retests: number; recovered: number; realNok: number; falseNok: number; robotT: number; t: number; minClear: number; minClearAt: string; maxIkErr: number };
 type Cell = {

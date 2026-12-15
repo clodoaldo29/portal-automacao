@@ -74,6 +74,8 @@ if (robotId !== 'ur10e') {
 }
 const cageBtn = $('b-cage');
 cageBtn.onclick = () => { cell.setCage(!cell.cageOn); cageBtn.setAttribute('aria-pressed', String(cell.cageOn)); };
+const layoutBtn = $('b-layout');
+layoutBtn.onclick = () => { cell.setLayout(!cell.layoutOn); layoutBtn.setAttribute('aria-pressed', String(cell.layoutOn)); };
 
 // ---------- panel ----------
 const capBody = $<HTMLTableSectionElement>('cap-rows');
