@@ -35,6 +35,7 @@
       </div>
       <div class="group" aria-label="Exibição">
         <button id="b-cage" aria-pressed="true" title="Mostra ou oculta a gaiola de proteção NR-12">Gaiola</button>
+        <button id="b-safety" aria-pressed="false" title="Mostra no piso o espaço do robô e as distâncias de segurança da gaiola">Segurança</button>
         <button id="b-labels" aria-pressed="false">Etiquetas</button>
         <button id="b-kpi" aria-pressed="true">Painel</button>
         <button id="b-shot" aria-pressed="false">Gerar PNG</button>
@@ -120,6 +121,13 @@
         <thead><tr><th scope="col">Serial</th><th scope="col">Run-in</th><th scope="col">AFT 1ª</th><th scope="col">AFT 2ª</th><th scope="col">Destino</th></tr></thead>
         <tbody id="trace-rows"></tbody>
       </table>
+
+      <h3>Segurança da gaiola <small>(estudo preliminar)</small></h3>
+      <table class="cells safe">
+        <thead><tr><th scope="col"></th><th scope="col" id="safe-col-now">Atual + software</th><th scope="col" id="safe-col-nr12">NR-12 sem limitação</th></tr></thead>
+        <tbody id="safe-rows"></tbody>
+      </table>
+      <p class="note" id="safe-note"></p>
     </section>
 
     <section id="pane-par" role="tabpanel" aria-labelledby="tab-par" hidden>
@@ -133,6 +141,11 @@
             <option value="ur20">UR20 · cobot, 1,75 m, 20 kg</option>
           </select></label>
           <p class="hint">Trocar o robô recarrega a página com o mesmo layout. Medidas e velocidades das fichas técnicas; tempos de movimento provisórios.</p>
+          <label>Gaiola<select id="p-gaiola">
+            <option value="atual">Atual · espaço do robô limitado por software de segurança</option>
+            <option value="nr12">NR-12 sem limitação · dimensionada pelo alcance do robô</option>
+          </select></label>
+          <p class="hint">Sem limitação por software, cada parede de tela fica a alcance + garra + 0,50 m da base do robô. O botão Segurança mostra as distâncias no piso.</p>
         </fieldset>
         <fieldset>
           <legend>Run-in</legend>

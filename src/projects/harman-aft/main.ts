@@ -1,18 +1,20 @@
 // HARMAN Run-in + AFT: one fixed robot serves the two Run-in cabinets and the three AFT testers of the FA-05 post.
 //
 // No shadows and nothing blinking on this page (requested by the user). The NR-12 cage can be hidden ("Gaiola").
-// URL options: ?robo=ur10e|ur20|kuka picks the robot (KUKA by default); ?bench=20 runs 20 simulated minutes at once (default parameters) and publishes window.__aftBench
+// URL options: ?robo=ur10e|ur20|kuka picks the robot (KUKA by default); ?gaiola=nr12 sizes the cage for the robot with no
+// software limit (default: the layout's cage, robot limited by a safety function); ?bench=20 runs 20 simulated minutes at once (default parameters) and publishes window.__aftBench
 // (skips the original robot meshes and the HDRI).
 import { pct } from '../../sim/kpi';
 import type { LabelDef } from '../../sim/labels';
 import { createMaterials } from '../../sim/materials';
 import { buildRoom } from '../../sim/room';
+import { cageSize, createSafetyOverlay, meshGap, metres } from '../../sim/safety';
 import { useHDRI, useUR10eMeshes } from '../../sim/robots/ur-arm';
 import { $ } from '../../sim/ui/dom';
 import { createPage } from '../../sim/ui/page';
 import { FONT } from '../memory-flow/config';
 import { bar, num } from '../memory-flow/ui/format';
-import { ROBOTS, createAftCell, isRobotId, modulesPerHour, setIkIters } from './cell';
+import { ROBOTS, createAftCell, isCageMode, isRobotId, modulesPerHour, setIkIters } from './cell';
 import { DEFAULT_AFT, aftCapacity, runinCapacity, type AftParams } from './logic';
 
 const page = createPage({ stage: { shadowFrustum: { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 60 } }, font: FONT, labelScale: 0.4, labelNear: 1.4 });
@@ -22,15 +24,19 @@ stage.renderer.toneMappingExposure = 0.95;
 stage.sun.castShadow = false;
 stage.renderer.shadowMap.enabled = false;
 const benchMin = page.num('bench');
-const room = buildRoom(stage.scene, { w: 7.6, d: 6.4, x: -0.3, z: 0.45, band: 0x006397, name: 'FA-05 · RUN-IN + AFT', font: FONT });
 const M = createMaterials();
-const roboParam = new URLSearchParams(location.search).get('robo');
+const query = new URLSearchParams(location.search), roboParam = query.get('robo'), cageParam = query.get('gaiola');
+const cageMode = isCageMode(cageParam) ? cageParam : 'atual';
 const DEFAULT_ROBOT = 'kuka'; // KUKA by default; ?robo=ur10e or ?robo=ur20 for the cobots
 const robotId = isRobotId(roboParam) ? roboParam : DEFAULT_ROBOT;
 const robot = ROBOTS[robotId];
 // study only: ?tuck= ?ped= ?safe= ?dip= override the robot's travel settings
 const tune = Object.fromEntries((['tuck', 'ped', 'safe', 'dip'] as const).map(k => [k, page.num(k)]).filter(([, x]) => (x as number) > 0));
-const cell = createAftCell(stage.scene, M, FONT, robotId, tune);
+const cell = createAftCell(stage.scene, M, FONT, robotId, tune, cageMode);
+// room round the cell: the layout's, larger when the cage grows (no software limit)
+const R = cell.cageRect, rx0 = Math.min(-4.1, R.xw - 1.3, cell.hmi.x - 1.0), rx1 = Math.max(3.5, R.xe + 1.3);
+const rz0 = Math.min(-2.75, R.zn - 1.1), rz1 = Math.max(3.65, cell.beltEnd + 0.45, cell.hmi.z + 0.8);
+const room = buildRoom(stage.scene, { w: rx1 - rx0, d: rz1 - rz0, x: (rx0 + rx1) / 2, z: (rz0 + rz1) / 2, band: 0x006397, name: 'FA-05 · RUN-IN + AFT', font: FONT });
 
 // ---------- parameters ----------
 const PKEY = 'harman-runin-aft.params.v1';
@@ -72,6 +78,36 @@ if (robotId !== 'ur10e') {
   $('robot-note').textContent = robotId === 'kuka'
     ? 'Robô industrial KUKA KR 10 R1440-2 (só dentro da gaiola fechada), medidas e velocidades da ficha da KUKA; forma simplificada.'
     : 'Cobot UR20, medidas e velocidades da ficha da Universal Robots; forma simplificada.';
+}
+const cageSel = $<HTMLSelectElement>('p-gaiola');
+cageSel.value = cageMode;
+cageSel.onchange = () => {
+  const u = new URL(location.href);
+  if (cageSel.value === 'atual') u.searchParams.delete('gaiola'); else u.searchParams.set('gaiola', cageSel.value);
+  location.assign(u.toString());
+};
+
+// ---------- cage safety: floor drawing (button) and the table in the panel ----------
+const st = cell.study;
+const safety = createSafetyOverlay(stage.scene, FONT, st, cell.cageRect, { labelAngle: Math.PI * 0.78 });
+const safeBtn = $('b-safety');
+safeBtn.onclick = () => { safety.setVisible(!safety.visible); safeBtn.setAttribute('aria-pressed', String(safety.visible)); };
+{
+  const now = cageSize(st.now), free = cageSize(st.noLimits), m2 = (a: number) => `${num(a, 1)} m²`;
+  const sw = robotId === 'kuka' ? 'KUKA SafeOperation (opcional)' : 'Planos de segurança do UR (já vêm no controlador)';
+  const rows: [string, string, string][] = [
+    ['Gaiola (largura × profundidade)', `${metres(now.w)} × ${metres(now.d)}`, `${metres(free.w)} × ${metres(free.d)}`],
+    ['Área', m2(now.area), m2(free.area)],
+    ['Espaço do robô considerado', `${metres(st.limited)} (limitado por software)`, `${metres(st.restricted)} (alcance + garra)`],
+    ['Menor folga até a tela (mín. 0,50 m)', metres(meshGap(st.now, st.base, st.limited)), metres(meshGap(st.noLimits, st.base, st.restricted))],
+    ['O que exige', sw, 'Só a gaiola maior'],
+  ];
+  const body = $<HTMLTableSectionElement>('safe-rows');
+  for (const r of rows) { const tr = body.insertRow(); r.forEach(t => { tr.insertCell().textContent = t; }); }
+  const col = cageMode === 'nr12' ? 2 : 1;
+  $(cageMode === 'nr12' ? 'safe-col-nr12' : 'safe-col-now').classList.add('on');
+  for (const tr of Array.from(body.rows)) tr.cells[col].classList.add('on');
+  $('safe-note').textContent = `${robot.label}: alcance até o flange ${metres(st.reach)} + garra com o módulo ${metres(st.tool)} = ${metres(st.restricted)}. No ciclo, o robô usa no máximo ${metres(st.used)} (medido na simulação). Sem limitação por software, cada parede de tela fica a ${metres(st.restricted)} + 0,50 m da base. A gaiola desenhada é a da coluna destacada. Estudo preliminar: a conformidade depende da apreciação de riscos, por profissional legalmente habilitado.`;
 }
 const cageBtn = $('b-cage');
 cageBtn.onclick = () => { cell.setCage(!cell.cageOn); cageBtn.setAttribute('aria-pressed', String(cell.cageOn)); };
@@ -124,13 +160,13 @@ const LABELS: LabelDef[] = [
   { lines: ['Run-in R2 · 10 posições'], x: 1.5, y: 2.45, z: 0 },
   { lines: ['AFT · 3 testadores, 6 sockets'], x: 0, y: 2.25, z: -1.1 },
   { lines: [`${robot.label} fixo · garra paralela`], x: 0, y: 2.0, z: 0.1 },
-  { lines: ['Entrada · leitura do serial'], x: -0.22, y: 1.6, z: 1.9 },
-  { lines: ['Saída OK'], x: 0.22, y: 1.3, z: 1.9 },
+  { lines: ['Entrada · leitura do serial'], x: -0.22, y: 1.6, z: R.zs + 0.3 },
+  { lines: ['Saída OK'], x: 0.22, y: 1.3, z: R.zs + 0.3 },
   { lines: ['Caixa NOK (quarentena, com cadeado)'], x: 0.86, y: 1.3, z: -0.6 },
-  { lines: ['Gaiola NR-12 · porta com trava e bloqueio'], x: -1.3, y: 2.5, z: 1.6 },
+  { lines: ['Gaiola NR-12 · porta com trava e bloqueio'], x: -1.3, y: 2.5, z: R.zs },
   { lines: ['Corredor de manutenção'], x: -0.75, y: 0.35, z: 0.6 },
-  { lines: ['Emergência · acesso · rearme'], x: -1.95, y: 1.75, z: 1.75 },
-  { lines: ['IHM · rastreabilidade'], x: -2.5, y: 2.2, z: 2.9 },
+  { lines: ['Emergência · acesso · rearme'], x: -1.95, y: 1.75, z: R.zs + 0.15 },
+  { lines: ['IHM · rastreabilidade'], x: cell.hmi.x, y: 2.2, z: cell.hmi.z },
 ];
 for (let i = 0; i < 300; i++) cell.step(1 / 30); // 10 s: the cell is already working when the page opens
 cell.resetStats();
@@ -157,7 +193,7 @@ declare global {
     __aftBench?: { minutes: number; ok: number; nok: number; retests: number; recovered: number; firstTests: number; robotUse: number; maxIkErr: number; minClear: number; minClearAt: string; ms: number };
   }
 }
-window.__aft = { cell, stage, panel, setIkIters };
+window.__aft = { cell, stage, panel, setIkIters, safety };
 (window as unknown as { __capa: () => void }).__capa = () => { stage.camera.position.set(3.2, 3.3, 4.0); stage.controls.target.set(0, 0.95, 0.1); stage.controls.update(); };
 if (benchMin) {
   const t0 = performance.now();

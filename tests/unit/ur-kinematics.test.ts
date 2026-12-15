@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { UR10E, UR30, ZU50, solve6, urFK, urIK, type URModel, type URState } from '../../src/sim/robots/ur-kinematics';
+import { KR10_R1440, UR10E, UR20, UR30, ZU50, solve6, urFK, urIK, type URModel, type URState } from '../../src/sim/robots/ur-kinematics';
 
 // deterministic pseudo-random numbers so a failure can be reproduced
 function rng(seed: number) {
@@ -44,5 +44,26 @@ describe.each([UR10E, UR30, ZU50])('%s kinematics', model => {
       const got = new THREE.Vector3().setFromMatrixPosition(urFK(ur, ur.q));
       expect(got.distanceTo(tp)).toBeLessThan(2e-3);
     }
+  });
+});
+
+describe.each([UR10E, UR20, KR10_R1440])('%s reach', model => {
+  it('is the largest horizontal distance from the base axis to the flange', () => {
+    // random poses, then a local search from the best one: the flange never goes past `reach` and gets to it
+    const r = rng(7), p = new THREE.Vector3(), st = state(model, [0, 0, 0, 0, 0, 0]);
+    const radius = (q: number[]) => { p.setFromMatrixPosition(urFK(st, q)); return Math.hypot(p.x, p.y); };
+    let best = 0, bq = [0, 0, 0, 0, 0, 0];
+    for (let i = 0; i < 20000; i++) {
+      const q = [0, ...[0, 0, 0, 0].map(() => (r() * 2 - 1) * Math.PI), 0];
+      const d = radius(q);
+      if (d > best) { best = d; bq = q; }
+    }
+    for (let i = 0; i < 20000; i++) {
+      const q = bq.map((v, j) => (j === 0 || j === 5 ? v : v + (r() - 0.5) * 0.02));
+      const d = radius(q);
+      if (d > best) { best = d; bq = q; }
+    }
+    expect(best).toBeLessThanOrEqual(model.reach! + 0.002);
+    expect(best).toBeGreaterThan(model.reach! - 0.01);
   });
 });

@@ -97,16 +97,21 @@ test.describe('HARMAN WCM', () => {
     test.setTimeout(240_000);
     await page.goto(`/projetos/harman-wcm/?robo=${robo}`);
     const r = await page.evaluate(() => {
-      const c = (window as unknown as { __wcm: { cell: { params: Record<string, number>; reset: () => void; step: (dt: number) => void; arm: { ur: { q: number[] } }; limits: [number, number][]; stats: { ok: number; nok: number; maxIkErr: number; minClear: number; minClearAt: string } } } }).__wcm.cell;
+      const c = (window as unknown as { __wcm: { cell: { params: Record<string, number>; reset: () => void; step: (dt: number) => void; arm: { ur: { q: number[] } }; limits: [number, number][]; armRadius: () => number; study: { used: number }; stats: { ok: number; nok: number; maxIkErr: number; minClear: number; minClearAt: string } } } }).__wcm.cell;
       Object.assign(c.params, { firstFail: 0.3 }); c.reset();
       const lo = c.limits.map(() => Infinity), hi = c.limits.map(() => -Infinity);
+      let radius = 0;
       for (let i = 0; i < 30 * 1200; i++) {
         c.step(1 / 30);
         c.arm.ur.q.forEach((x, j) => { const d = x * 180 / Math.PI; lo[j] = Math.min(lo[j], d); hi[j] = Math.max(hi[j], d); });
+        if (i % 3 === 0) radius = Math.max(radius, c.armRadius());
       }
-      return { lo, hi, limits: c.limits, s: { ...c.stats } };
+      return { lo, hi, limits: c.limits, s: { ...c.stats }, radius, used: c.study.used };
     });
     console.log(`${robo}: ` + r.lo.map((l, j) => `J${j + 1} ${Math.round(l)}…${Math.round(r.hi[j])}°`).join(', '));
+    // the operating space drawn by the Segurança button (and used in the cage study) covers what the robot really uses
+    console.log(`${robo}: espaço usado ${r.radius.toFixed(3)} m (declarado ${r.used} m)`);
+    expect(r.radius).toBeLessThanOrEqual(r.used + 0.005);
     r.limits.forEach(([min, max], j) => {
       expect(r.lo[j], `J${j + 1} abaixo de ${min}°`).toBeGreaterThan(min);
       expect(r.hi[j], `J${j + 1} acima de ${max}°`).toBeLessThan(max);
@@ -114,5 +119,36 @@ test.describe('HARMAN WCM', () => {
     expect(r.s.ok + r.s.nok).toBeGreaterThan(10);
     expect(r.s.maxIkErr).toBeLessThan(0.01);
     expect(r.s.minClear, `o robô encostou em: ${r.s.minClearAt}`).toBeGreaterThan(0);
+  });
+
+  // Cage sized for the robot with no software limit (?gaiola=nr12): every mesh wall at reach + tool + 0.5 m from the base,
+  // the robot still touches nothing; the Segurança button draws the study and the panel shows both cages.
+  for (const robo of ['kuka', 'ur20']) test(`${robo}: NR-12 cage with no software limit`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(`/projetos/harman-wcm/?robo=${robo}&gaiola=nr12`);
+    type Rect = { xw: number; xe: number; zn: number; zs: number };
+    const r = await page.evaluate(() => {
+      const c = (window as unknown as { __wcm: { cell: { params: Record<string, number>; reset: () => void; step: (dt: number) => void; cageRect: Rect; study: { base: { x: number; z: number }; restricted: number; noLimits: Rect; fixed: string[] }; stats: { ok: number; nok: number; maxIkErr: number; minClear: number; minClearAt: string } } } }).__wcm.cell;
+      Object.assign(c.params, { firstFail: 0.3 }); c.reset();
+      for (let i = 0; i < 30 * 900; i++) c.step(1 / 30);
+      const st = c.study, R = c.cageRect, b = st.base;
+      const d = { xw: b.x - R.xw, xe: R.xe - b.x, zn: b.z - R.zn, zs: R.zs - b.z };
+      const gaps = (Object.keys(d) as (keyof typeof d)[]).filter(k => !st.fixed.includes(k)).map(k => d[k] - st.restricted);
+      return { same: JSON.stringify(R) === JSON.stringify(st.noLimits), gap: Math.min(...gaps), s: { ...c.stats } };
+    });
+    console.log(`${robo} gaiola NR-12: folga mínima ${r.gap.toFixed(3)} m até a tela, ${r.s.ok} OK, colisão ${r.s.minClear.toFixed(3)} m (${r.s.minClearAt})`);
+    expect(r.same).toBe(true);
+    expect(r.gap).toBeGreaterThanOrEqual(0.5 - 1e-9);
+    expect(r.s.ok + r.s.nok).toBeGreaterThan(3);
+    expect(r.s.maxIkErr).toBeLessThan(0.01);
+    expect(r.s.minClear, `o robô encostou em: ${r.s.minClearAt}`).toBeGreaterThan(0);
+    await expect(page.locator('#safe-rows tr')).toHaveCount(5);
+    await expect(page.locator('#safe-col-nr12')).toHaveClass(/on/);
+    await expect(page.locator('#p-gaiola')).toHaveValue('nr12');
+    await page.click('#b-safety');
+    await expect(page.locator('#b-safety')).toHaveAttribute('aria-pressed', 'true');
+    expect(errors).toEqual([]);
   });
 });

@@ -5,3 +5,8 @@
 .cells.trace .fail { color: #fca5a5; }
 .cells.trace .ok { color: #4ade80; font-weight: 700; }
 .cells.trace .nok { color: #f87171; font-weight: 700; }
+/* cage safety table: the column of the cage drawn in the scene stands out */
+.cells.safe td, .cells.safe th { font-size: 13px; padding: 4px 6px 4px 0; vertical-align: top; }
+.cells.safe td:first-child { font-weight: 500; }
+.cells.safe th.on { color: #4ade80; }
+.cells.safe td.on { color: #e5f9ec; font-weight: 600; }

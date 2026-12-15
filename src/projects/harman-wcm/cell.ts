@@ -24,6 +24,7 @@ import type { Materials } from '../../sim/materials';
 import { armClearance, capsuleBoxGap, capsuleGap, linkCapsules, obstacleBox, type Obstacle } from '../../sim/robots/collision';
 import { LED, makeCobot, poseAt, solve, upgradeArm, urTrack } from '../../sim/robots/ur-arm';
 import { KR10_R1440, UR10E, UR20, type URModel } from '../../sim/robots/ur-kinematics';
+import { cageStudy, partsRadius, type CageRect } from '../../sim/safety';
 import { runSeq, type Pose, type Step } from '../../sim/sequencer';
 import { Track, line } from '../../sim/track';
 import { DEFAULT_WCM, newUnit, testPasses, type WcmParams } from './logic';
@@ -84,6 +85,17 @@ const NOKB = { x: 0.5, z: -0.82, w: 0.36, d: 0.28, stand: 0.55, h: 0.35, top: 0.
  *  between the two belts (z range), 0.55 m past the CSL. Inside, a walkway along the west and north walls up to the NOK
  *  box (maintenance and quality, with the robot locked out). */
 const CAGE = { xw: -1.5, zn: -1.75, xe: 1.05, zs: 1.05, h: 2.0, mesh: 0.03, door: [-0.45, 0.45] as const };
+/**
+ * Cage: as in the layout (`atual`, the robot's space limited by a certified safety function), or sized for the robot
+ * with no software limit (`nr12`: the west and north mesh walls at the robot's reach + the tool + 0.5 m; the AFT boxes,
+ * the Laser Mark and the CSL close the east and south sides and stay). Tool with the part, flange to the far tip
+ * (measured on the drawn gripper and module); operating space of each robot (largest radius of the arm, gripper and
+ * module in the cycle, measured in the simulation; tests/e2e/harman-wcm.spec.ts checks it).
+ */
+export type CageMode = 'atual' | 'nr12';
+export const isCageMode = (s: string | null): s is CageMode => s === 'atual' || s === 'nr12';
+export const TOOL_L = 0.24;
+export const USED_R = { kuka: 1.23, ur10e: 1.23, ur20: 1.23 } as const;
 /** HMI outside the cage, north of it, facing the people who come along the line. */
 const HMI = { x: -0.3, z: -2.2, ry: Math.PI };
 /** Robot travel: tool radius when turning, flange height while turning. */
@@ -134,8 +146,13 @@ export interface TraceRow { sn: string; a1: string; a2: string; laser: string; c
 const serial = (n: number) => `HW26-${String(73000 + n).padStart(6, '0')}`;
 const wrapNear = (a: number, ref: number) => a + 2 * Math.PI * Math.round((ref - a) / (2 * Math.PI));
 
-export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, robotId: RobotId = 'ur10e', tune: Partial<RobotSpec> = {}) {
+export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, robotId: RobotId = 'ur10e', tune: Partial<RobotSpec> = {}, cageMode: CageMode = 'atual') {
   const ROBOT: RobotSpec = { ...ROBOTS[robotId], ...tune };
+  // cage of the layout, or sized for this robot with no software limit (west and north walls only); the HMI keeps clear
+  const study = cageStudy({ base: { x: 0, z: 0 }, reach: ROBOT.model.reach!, tool: TOOL_L, used: USED_R[robotId], now: { xw: CAGE.xw, xe: CAGE.xe, zn: CAGE.zn, zs: CAGE.zs }, fixed: ['xe', 'zs'] });
+  const cageRect: CageRect = cageMode === 'nr12' ? study.noLimits : study.now;
+  const CG = { ...CAGE, ...cageRect };
+  const hmiZ = Math.min(HMI.z, CG.zn - 0.8);
   const SAFE = ROBOT.safe;
   /** Tool tilt while turning: a level tool is dipped by `dip` (industrial arm: a level tool in line with a level arm is
    *  a wrist singularity). */
@@ -483,10 +500,10 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   const OUT_STOP = OUT.x1 + 0.03;
   solid('batente da saída', OUT_STOP, OUT.top + 0.02, OUT.z, 0.02, 0.03, OUT.w - 0.04, M.yellow);
   const outSign = plate('PARA A EMBALAGEM', 0.3, 0.05);
-  outSign.position.set(CAGE.xw - 0.7, OUT.top - 0.08, OUT.z + OUT.w / 2 + 0.062);
+  outSign.position.set(CG.xw - 0.7, OUT.top - 0.08, OUT.z + OUT.w / 2 + 0.062);
   scene.add(outSign);
   const inSign = plate('DO FA02', 0.2, 0.05);
-  inSign.position.set(CAGE.xw - 0.7, IN.top - 0.08, IN.z + IN.w / 2 + 0.062);
+  inSign.position.set(CG.xw - 0.7, IN.top - 0.08, IN.z + IN.w / 2 + 0.062);
   scene.add(inSign);
 
   // ---------- NOK: red quarantine box on a stand, lid with a slot, padlock; counter on its front ----------
@@ -534,7 +551,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   meshTex.anisotropy = 8;
   // blended, not cut out: far away the wires fade to a light grey instead of shimmering
   const meshMat = (tex: THREE.Texture) => new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
-  const C = CAGE, H = C.h;
+  const C = CG, H = C.h;
   const frame = std(0xf2c230, 0.15, 0.45), post = std(0x22252b, 0.3, 0.5);
   function panel(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number) {
     const len = Math.hypot(x1 - x0, z1 - z0), hh = y1 - y0;
@@ -637,7 +654,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   const [hc, hg] = mk(760, 440);
   const hTex = canvasTex(hc);
   const hmi = new THREE.Group();
-  hmi.position.set(HMI.x, 0, HMI.z);
+  hmi.position.set(HMI.x, 0, hmiZ);
   hmi.rotation.y = HMI.ry;
   scene.add(hmi);
   hmi.add(at(box(0.6, 1.4, 0.45, M.cabinet), 0, 0.7, 0));
@@ -651,7 +668,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   hscr.position.set(0, 0, 0.032);
   mon.add(hscr);
   shadowify(hmi);
-  obstacles.push(obstacleBox('IHM', HMI.x, 1.0, HMI.z, 0.9, 2.0, 0.9));
+  obstacles.push(obstacleBox('IHM', HMI.x, 1.0, hmiZ, 0.9, 2.0, 0.9));
   { const e = estop(0, 0, 0, 0); cage.remove(e); e.position.set(0.2, 1.3, 0.245); hmi.add(e); }
   const stack = new THREE.Group();
   stack.position.set(C.xw + 0.1, H + 0.02, C.zn + 0.1); // on the north-west corner, in view of the line
@@ -1224,10 +1241,31 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
 
   prefill();
   drawHmi();
+  /** What the cage shown runs into, beyond the layout's own cage: the FA02 operator's room at the infeed start (from
+   *  the start of the belt to the west wall) and posts of the drawing inside the cage or its keep-clear line. */
+  function cageConflicts() {
+    const out: { infeedRoom: number; layoutHits: number } = { infeedRoom: CG.xw - IN.x0, layoutHits: 0 };
+    if (cageMode !== 'nr12') return out;
+    const bb = new THREE.Box3(), k = 0.12;
+    layout.updateMatrixWorld(true);
+    for (const o of layout.children) {
+      bb.setFromObject(o);
+      if (bb.isEmpty()) continue;
+      const inside = bb.max.x > CG.xw - k && bb.min.x < CG.xe + k && bb.max.z > CG.zn - k && bb.min.z < CG.zs + k;
+      const before = bb.max.x > CAGE.xw - k && bb.min.x < CAGE.xe + k && bb.max.z > CAGE.zn - k && bb.min.z < CAGE.zs + k;
+      if (inside && !before) out.layoutHits++; // parts of the drawing's posts (blocks), not whole posts
+    }
+    return out;
+  }
   return {
     params, arm, step, reset, actor, slots, aftSlots,
     /** Joint limits of the chosen robot (degrees, data sheet). */
     limits: ROBOT.limits,
+    /** Cage study of the chosen robot, the cage built (layout or no software limit), the HMI, and what a larger cage
+     *  runs into: the room left at the infeed start (FA02 operator) and the other posts of the drawing. */
+    /** Largest horizontal radius of the arm, the gripper and the module right now (operating space, tests). */
+    armRadius: () => partsRadius(arm.ur!.root, { x: 0, z: 0 }),
+    study, cageMode, cageRect, hmi: { x: HMI.x, z: hmiZ }, conflicts: cageConflicts(),
     get stats() { return stats; },
     get trace() { return trace; },
     resetStats() { stats = newStats(); },

@@ -23,6 +23,7 @@ import type { Materials } from '../../sim/materials';
 import { armClearance, capsuleBoxGap, capsuleGap, linkCapsules, obstacleBox, type Obstacle } from '../../sim/robots/collision';
 import { LED, makeCobot, poseAt, solve, upgradeArm, urTrack } from '../../sim/robots/ur-arm';
 import { KR10_R1440, UR10E, UR20, type URModel } from '../../sim/robots/ur-kinematics';
+import { cageStudy, partsRadius, type CageRect } from '../../sim/safety';
 import { runSeq, type Pose, type Step } from '../../sim/sequencer';
 import { Track, line } from '../../sim/track';
 import { DEFAULT_AFT, maxFirstTests, newUnit, testPasses, type AftParams } from './logic';
@@ -54,7 +55,7 @@ const NOKB = { x: 0.86, z: -0.6, w: 0.36, d: 0.28, stand: 0.55, h: 0.35, top: 0.
 /** NR-12 cage: half width, back and front planes, height, mesh opening; door on the front (+z) side, at the aisle. */
 const CAGE = { x: 2.05, zb: -1.65, zf: 1.6, h: 2.2, mesh: 0.03, door: [-1.75, -0.85] as const };
 /** Maintenance aisle inside the cage (floor marking): x range, z range. */
-export const AISLE = { x0: -FACE_R + 0.03, x1: -0.45, z0: -0.45, z1: CAGE.zf - 0.05 };
+export const AISLE = { x0: -FACE_R + 0.03, x1: -0.45, z0: -0.45 };
 /** HMI console outside the cage, in front, left of the door. */
 const HMI = { x: -2.5, z: 2.9, ry: 0.45 };
 /**
@@ -74,6 +75,16 @@ export const ROBOTS = {
 interface RobotSpec { label: string; model: URModel; ped: number; pedW: number; move: number; tuck: number; safe: number; dip: number; iters: number; baseYaw: number; flip: boolean; limits: [number, number][] }
 export type RobotId = keyof typeof ROBOTS;
 export const isRobotId = (s: string | null): s is RobotId => !!s && s in ROBOTS;
+/**
+ * Cage: as in the layout (`atual`, the robot's space limited by a certified safety function), or sized for the robot
+ * with no software limit (`nr12`: every mesh wall at the robot's reach + the tool + 0.5 m). Tool with the part, flange
+ * to the far tip (measured on the drawn gripper and module); operating space of each robot (largest radius of the arm,
+ * gripper and module in the cycle, measured in the simulation; tests/e2e/harman-aft.spec.ts checks it).
+ */
+export type CageMode = 'atual' | 'nr12';
+export const isCageMode = (s: string | null): s is CageMode => s === 'atual' || s === 'nr12';
+export const TOOL_L = 0.29;
+export const USED_R: Record<RobotId, number> = { kuka: 1.2, ur10e: 1.2, ur20: 1.21 };
 /** Base turn limit (rad, base angle measured from +x toward −z): between the infeed (−1.86) and Run-in R1's front (−2.94). */
 const BASE_CUT = 2 * Math.PI - 2.4;
 /** IK iterations per frame: the robot's own, unless set (tests). */
@@ -109,8 +120,14 @@ export interface TraceRow { sn: string; ri: string; a1: string; a2: string; dest
 const serial = (n: number) => `HB26-${String(41000 + n).padStart(6, '0')}`;
 const wrapNear = (a: number, ref: number) => a + 2 * Math.PI * Math.round((ref - a) / (2 * Math.PI));
 
-export function createAftCell(scene: THREE.Scene, M: Materials, font: string, robotId: RobotId = 'ur10e', tune: Partial<RobotSpec> = {}) {
+export function createAftCell(scene: THREE.Scene, M: Materials, font: string, robotId: RobotId = 'ur10e', tune: Partial<RobotSpec> = {}, cageMode: CageMode = 'atual') {
   const RB: RobotSpec = { ...ROBOTS[robotId], ...tune };
+  // cage of the layout, or sized for this robot with no software limit; the belts and the HMI keep clear of it
+  const study = cageStudy({ base: ROBOT, reach: RB.model.reach!, tool: TOOL_L, used: USED_R[robotId], now: { xw: -CAGE.x, xe: CAGE.x, zn: CAGE.zb, zs: CAGE.zf } });
+  const cageRect: CageRect = cageMode === 'nr12' ? study.noLimits : study.now;
+  const CG = { ...CAGE, x: Math.max(-cageRect.xw, cageRect.xe), zb: cageRect.zn, zf: cageRect.zs };
+  IN.z0 = OUT.z1 = Math.max(2.6, CG.zf + 1.0); // set for every cell made (one per page)
+  const hmiZ = Math.max(HMI.z, CG.zf + 0.8), aisleZ1 = CG.zf - 0.05;
   const TUCK = RB.tuck, SAFE = RB.safe;
   const travelTilt = (t: number) => (t > 1 ? t - RB.dip : t);
   const params: AftParams = { ...DEFAULT_AFT };
@@ -325,7 +342,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string, ro
   // blended, not cut out: far away the mipmaps fade the wires to a light grey instead of making them pop in and out
   // (alphaTest made the mesh shimmer whenever the camera moved)
   const meshMat = (tex: THREE.Texture) => new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
-  const C = CAGE;
+  const C = CG;
   const frame = std(0xf2c230, 0.15, 0.45), post = std(0x22252b, 0.3, 0.5);
   /** Mesh panel from (x0, z0) to (x1, z1), y0 to y1, with a frame (one obstacle). */
   function panel(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number) {
@@ -425,7 +442,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string, ro
   const o = 0.12;
   stripe(-C.x - o, C.zb - o, C.x + o, C.zb - o); stripe(-C.x - o, C.zf + o, C.door[0] - 0.05, C.zf + o); stripe(C.door[1] + 0.05, C.zf + o, passIn[0], C.zf + o); stripe(passOut[1] + 0.05, C.zf + o, C.x + o, C.zf + o);
   for (const sx of [-1, 1]) stripe(sx * (C.x + o), C.zb - o, sx * (C.x + o), C.zf + o);
-  stripe(AISLE.x0, AISLE.z0, AISLE.x0, AISLE.z1); stripe(AISLE.x1, 0.5, AISLE.x1, AISLE.z1);
+  stripe(AISLE.x0, AISLE.z0, AISLE.x0, aisleZ1); stripe(AISLE.x1, 0.5, AISLE.x1, aisleZ1);
   stripe(AISLE.x0, AISLE.z0, -0.35, AISLE.z0);
   shadowify(cage);
   const cageObstacles = new Set(obstacles.filter(o => o.name === 'gaiola NR-12' || o.name === 'poste da gaiola'));
@@ -434,7 +451,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string, ro
   const [hc, hg] = mk(760, 440);
   const hTex = canvasTex(hc);
   const hmi = new THREE.Group();
-  hmi.position.set(HMI.x, 0, HMI.z);
+  hmi.position.set(HMI.x, 0, hmiZ);
   hmi.rotation.y = HMI.ry; // in front of the cell, facing the people looking at it (the cell behind the screen)
   scene.add(hmi);
   hmi.add(at(box(0.6, 1.4, 0.45, M.cabinet), 0, 0.7, 0));
@@ -449,7 +466,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string, ro
   hscr.position.set(0, 0, 0.032);
   mon.add(hscr);
   shadowify(hmi);
-  obstacles.push(obstacleBox('IHM', HMI.x, 1.0, HMI.z, 0.9, 2.0, 0.9));
+  obstacles.push(obstacleBox('IHM', HMI.x, 1.0, hmiZ, 0.9, 2.0, 0.9));
   { const e = estop(0, 0, 0, 0); cage.remove(e); e.position.set(0.2, 1.3, 0.245); hmi.add(e); } // emergency stop on the console
   const stack = new THREE.Group();
   stack.position.set(C.x - 0.15, H + 0.02, C.zf - 0.15);
@@ -938,6 +955,10 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string, ro
     params, arm, step, reset, actor, slots, aftSlots, runinSlots,
     /** Joint limits of the chosen robot (degrees, data sheet). */
     limits: RB.limits,
+    /** Cage study of the chosen robot, the cage built (layout or no software limit), where the belts end and the HMI. */
+    /** Largest horizontal radius of the arm, the gripper and the module right now (operating space, tests). */
+    armRadius: () => partsRadius(arm.ur!.root, ROBOT),
+    study, cageMode, cageRect, beltEnd: IN.z0, hmi: { x: HMI.x, z: hmiZ },
     get stats() { return stats; },
     get trace() { return trace; },
     resetStats() { stats = newStats(); },

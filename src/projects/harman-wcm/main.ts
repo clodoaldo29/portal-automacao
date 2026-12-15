@@ -8,12 +8,13 @@ import { pct } from '../../sim/kpi';
 import type { LabelDef } from '../../sim/labels';
 import { createMaterials } from '../../sim/materials';
 import { buildRoom } from '../../sim/room';
+import { cageSize, createSafetyOverlay, meshGap, metres } from '../../sim/safety';
 import { useHDRI, useUR10eMeshes } from '../../sim/robots/ur-arm';
 import { $ } from '../../sim/ui/dom';
 import { createPage } from '../../sim/ui/page';
 import { FONT } from '../memory-flow/config';
 import { bar, num } from '../memory-flow/ui/format';
-import { ROBOTS, createWcmCell, dwg, isRobotId, modulesPerHour, setIkIters } from './cell';
+import { createWcmCell, dwg, isCageMode, isRobotId, modulesPerHour, ROBOTS, setIkIters } from './cell';
 import { DEFAULT_WCM, OPS_TODAY, aftCapacity, cslCapacity, laserCapacity, type WcmParams } from './logic';
 
 const page = createPage({ stage: { shadowFrustum: { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 60 } }, font: FONT, labelScale: 0.4, labelNear: 1.4 });
@@ -22,15 +23,18 @@ stage.renderer.toneMappingExposure = 0.95;
 stage.sun.castShadow = false;
 stage.renderer.shadowMap.enabled = false;
 const benchMin = page.num('bench');
-const room = buildRoom(stage.scene, { w: 11.8, d: 6.4, x: -2.45, z: 0.3, band: 0x006397, name: 'FA-03 · WCM', font: FONT });
 const M = createMaterials();
-const roboParam = new URLSearchParams(location.search).get('robo');
+const query = new URLSearchParams(location.search), roboParam = query.get('robo'), cageParam = query.get('gaiola');
+const cageMode = isCageMode(cageParam) ? cageParam : 'atual';
 const DEFAULT_ROBOT = 'kuka'; // KUKA by default; ?robo=ur10e or ?robo=ur20 for the cobots
 const robotId = isRobotId(roboParam) ? roboParam : DEFAULT_ROBOT;
 const robot = ROBOTS[robotId];
 // study only: ?tuck= ?ped= ?safe= ?dip= override the robot's travel settings
 const tune = Object.fromEntries((['tuck', 'ped', 'safe', 'dip'] as const).map(k => [k, page.num(k)]).filter(([, x]) => (x as number) > 0));
-const cell = createWcmCell(stage.scene, M, FONT, robotId, tune);
+const cell = createWcmCell(stage.scene, M, FONT, robotId, tune, cageMode);
+// room of the layout; deeper to the north when the HMI moves out with a larger cage (no software limit)
+const rz0 = Math.min(-2.9, cell.hmi.z - 0.8);
+const room = buildRoom(stage.scene, { w: 11.8, d: 3.5 - rz0, x: -2.45, z: (3.5 + rz0) / 2, band: 0x006397, name: 'FA-03 · WCM', font: FONT });
 
 // ---------- parameters ----------
 const PKEY = 'harman-wcm.params.v1';
@@ -72,6 +76,39 @@ if (robotId !== 'ur10e') {
   $('robot-note').textContent = robotId === 'kuka'
     ? 'Robô industrial KUKA KR 10 R1440-2 (só dentro da gaiola fechada), medidas e velocidades da ficha da KUKA; forma simplificada.'
     : 'Cobot UR20, medidas e velocidades da ficha da Universal Robots; forma simplificada.';
+}
+const cageSel = $<HTMLSelectElement>('p-gaiola');
+cageSel.value = cageMode;
+cageSel.onchange = () => {
+  const u = new URL(location.href);
+  if (cageSel.value === 'atual') u.searchParams.delete('gaiola'); else u.searchParams.set('gaiola', cageSel.value);
+  location.assign(u.toString());
+};
+
+// ---------- cage safety: floor drawing (button) and the table in the panel ----------
+const st = cell.study;
+const safety = createSafetyOverlay(stage.scene, FONT, st, cell.cageRect, { labelAngle: -Math.PI * 0.55 });
+const safeBtn = $('b-safety');
+safeBtn.onclick = () => { safety.setVisible(!safety.visible); safeBtn.setAttribute('aria-pressed', String(safety.visible)); };
+{
+  const now = cageSize(st.now), free = cageSize(st.noLimits), m2 = (a: number) => `${num(a, 1)} m²`;
+  const sw = robotId === 'kuka' ? 'KUKA SafeOperation (opcional)' : 'Planos de segurança do UR (já vêm no controlador)';
+  const rows: [string, string, string][] = [
+    ['Gaiola (largura × profundidade)', `${metres(now.w)} × ${metres(now.d)}`, `${metres(free.w)} × ${metres(free.d)}`],
+    ['Área', m2(now.area), m2(free.area)],
+    ['Espaço do robô considerado', `${metres(st.limited)} (limitado por software)`, `${metres(st.restricted)} (alcance + garra)`],
+    ['Menor folga até a tela (mín. 0,50 m)', metres(meshGap(st.now, st.base, st.limited, st.fixed)), metres(meshGap(st.noLimits, st.base, st.restricted, st.fixed))],
+    ['O que exige', sw, 'Só a gaiola maior'],
+  ];
+  const body = $<HTMLTableSectionElement>('safe-rows');
+  for (const r of rows) { const tr = body.insertRow(); r.forEach(t => { tr.insertCell().textContent = t; }); }
+  const col = cageMode === 'nr12' ? 2 : 1;
+  $(cageMode === 'nr12' ? 'safe-col-nr12' : 'safe-col-now').classList.add('on');
+  for (const tr of Array.from(body.rows)) tr.cells[col].classList.add('on');
+  const cf = cell.conflicts, clash: string[] = [];
+  if (cageMode === 'nr12' && cf.infeedRoom < 1.2) clash.push(`a parede oeste fica a ${metres(cf.infeedRoom)} do início da esteira de entrada: o operador do FA02 perde o corredor de 1,20 m para colocar a peça`);
+  if (cf.layoutHits) clash.push('a gaiola invade postos vizinhos do layout (botão Layout)');
+  $('safe-note').textContent = `${robot.label}: alcance até o flange ${metres(st.reach)} + garra com o módulo ${metres(st.tool)} = ${metres(st.restricted)}. No ciclo, o robô usa no máximo ${metres(st.used)} (medido na simulação). Sem limitação por software, as paredes de tela oeste e norte ficam a ${metres(st.restricted)} + 0,50 m da base; as caixas AFT, o Laser Mark e o CSL fecham as faces leste e sul. A gaiola desenhada é a da coluna destacada.${clash.length ? ` Conflito: ${clash.join('; ')}.` : ''} Estudo preliminar: a conformidade depende da apreciação de riscos, por profissional legalmente habilitado.`;
 }
 const cageBtn = $('b-cage');
 cageBtn.onclick = () => { cell.setCage(!cell.cageOn); cageBtn.setAttribute('aria-pressed', String(cell.cageOn)); };
@@ -131,8 +168,8 @@ const LABELS: LabelDef[] = [
   { lines: ['Saída para a embalagem'], ...at(5.6, 2.07, 1.3) },
   { lines: ['Embalagem (manual)'], ...at(3.65, 1.25, 1.4) },
   { lines: ['Caixa NOK (quarentena, com cadeado)'], x: 0.5, y: 1.35, z: -0.82 },
-  { lines: ['Gaiola NR-12 · porta com trava e bloqueio'], x: -1.5, y: 2.4, z: -0.15 },
-  { lines: ['IHM · rastreabilidade'], x: -0.3, y: 2.2, z: -2.2 },
+  { lines: ['Gaiola NR-12 · porta com trava e bloqueio'], x: cell.cageRect.xw, y: 2.4, z: -0.15 },
+  { lines: ['IHM · rastreabilidade'], x: cell.hmi.x, y: 2.2, z: cell.hmi.z },
 ];
 for (let i = 0; i < 300; i++) cell.step(1 / 30); // 10 s: the cell is already working when the page opens
 cell.resetStats();
@@ -159,7 +196,7 @@ declare global {
     __wcmBench?: { minutes: number; ok: number; nok: number; retests: number; recovered: number; firstTests: number; robotUse: number; maxIkErr: number; minClear: number; minClearAt: string; ms: number };
   }
 }
-window.__wcm = { cell, stage, panel, setIkIters };
+window.__wcm = { cell, stage, panel, setIkIters, safety };
 (window as unknown as { __capa: () => void }).__capa = () => { stage.camera.position.set(-3.4, 3.9, -3.0); stage.controls.target.set(-0.2, 0.95, 0.15); stage.controls.update(); };
 if (benchMin) {
   const t0 = performance.now();

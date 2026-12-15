@@ -40,10 +40,14 @@ export interface URModel {
   /** Spherical wrist (industrial arms): flange → wrist centre distance. A1 is then set to face the wrist centre before
    *  each solve, as on the real robot, so the arm never reaches over its own back. */
   wristCentre?: number;
+  /** Largest horizontal distance from the base axis to the tool flange that these kinematics reach (m): the radius of
+   *  the robot's maximum space, before the tool (safety studies; ISO 10218 restricted space without limits). */
+  reach?: number;
 }
 
 export const UR10E: URModel = {
   name: 'UR10e',
+  reach: 1.364,
   S: 1,
   O: [
     urM(0, 0, 0.1807, 0, 0, 0), urM(0, 0, 0, Math.PI / 2, 0, 0), urM(-0.6127, 0, 0, 0, 0, 0),
@@ -99,6 +103,7 @@ export const UR30: URModel = {
  */
 export const UR20: URModel = {
   name: 'UR20',
+  reach: 1.825,
   S: 1,
   radii: [0.125, 0.11, 0.1, 0.085, 0.07, 0.065],
   O: [
@@ -141,6 +146,7 @@ const KR = { base: 0.2, d1: 0.425, a1: 0.17, a2: 0.61, a3: 0.02, d4: 0.66, d6: 0
  */
 export const KR10_R1440: URModel = {
   name: 'KUKA KR 10 R1440-2',
+  reach: 1.54, // 1440 to the wrist centre (data sheet) + the wrist to the flange
   S: 1,
   colors: { J: 0xd84a00, L: 0xd84a00, B: 0x1e2024, K: 0x111214 }, // KUKA orange (darker than the swatch: the scene's tone mapping lightens it)
   // segments along the joint frames; the link arm runs 11 cm beside its line, the A3 housing is wide
