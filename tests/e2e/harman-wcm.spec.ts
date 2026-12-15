@@ -4,8 +4,9 @@ import { expect, test } from '@playwright/test';
 // parameters: AFT 141 s per box, Laser Mark 31 s, CSL 24.5 s (HARMAN line balance), 5% first AFT failures (30% of
 // them real defects, provisional). The fixed robot must reach every point (IK error under 1 cm) and never touch anything:
 // the collision check (src/sim/robots/collision.ts) must report a positive clearance during the whole run.
+// Since 15/12/2026 the robot also opens each AFT lid, closes it and presses start (84 → 79 per hour).
 // When the cell logic or its defaults change on purpose, re-measure and update in the same commit.
-const REFERENCE = { minutes: 60, ok: 84, nok: 1 };
+const REFERENCE = { minutes: 60, ok: 79, nok: 1 };
 
 type Stats = { ok: number; nok: number; retests: number; recovered: number; realNok: number; falseNok: number; robotT: number; t: number; minClear: number; minClearAt: string; maxIkErr: number };
 type Cell = {
@@ -75,7 +76,7 @@ test.describe('HARMAN WCM', () => {
     });
     const { s } = await result(page);
     console.log(`wcm (tempos curtos, sem gaiola): ${s.ok} OK, ${s.nok} NOK, robô ${Math.round((s.robotT / s.t) * 100)}%, base ${turns.lo.toFixed(2)}…${turns.hi.toFixed(2)} rad, folga mínima ${s.minClear.toFixed(3)} m (${s.minClearAt})`);
-    expect(s.ok + s.nok).toBeGreaterThan(40);
+    expect(s.ok + s.nok).toBeGreaterThan(28); // the robot is the limit here (98%): lids and start buttons included
     expect(turns.hi - turns.lo, 'a base não pode dar voltas seguidas').toBeLessThan(2 * Math.PI);
     expect(s.maxIkErr).toBeLessThan(0.01);
     expect(s.minClear, `o robô encostou em: ${s.minClearAt}`).toBeGreaterThan(0);

@@ -25,7 +25,7 @@
         <button id="v-celula" aria-pressed="true" title="Vista geral do posto FA-03">Célula</button>
         <button id="v-aft" aria-pressed="false" title="Rack AFT com as 4 caixas, visto de dentro da célula">AFT</button>
         <button id="v-laser" aria-pressed="false" title="Laser Mark e CSL, vistos de dentro da célula">Laser/CSL</button>
-        <button id="v-entrada" aria-pressed="false" title="Entrada vinda do FA02, saída para a embalagem e gaveta NOK">Entrada</button>
+        <button id="v-entrada" aria-pressed="false" title="Entrada vinda do FA02, saída para a embalagem e caixa NOK">Entrada</button>
         <button id="v-cima" aria-pressed="false" title="Vista superior">De cima</button>
         <button id="v-tour" aria-pressed="false" title="Passeio automático pela cena">Tour</button>
       </div>
@@ -152,7 +152,7 @@
             <label>Falha na 1ª tentativa (%)<input id="p-fail" type="number" min="0" max="50" step="0.5" inputmode="decimal"></label>
             <label>Das falhas, defeito real (%)<input id="p-real" type="number" min="0" max="100" step="1" inputmode="numeric"></label>
           </div>
-          <p class="hint">Na 1ª falha o módulo é retestado em outra caixa; na 2ª vai para a gaveta NOK.</p>
+          <p class="hint">Na 1ª falha o módulo é retestado em outra caixa; na 2ª vai para a caixa NOK.</p>
         </fieldset>
         <div class="actions">
           <button type="submit" id="p-apply">Aplicar e reiniciar a célula</button>
@@ -162,7 +162,7 @@
     </section>
 
     <footer>Arraste para girar · role para zoom · botão direito move<br><br>
-      Posto FA-03 WCM da HARMAN Brazil Automotive, no layout da HARMAN: um robô fixo no ponto indicado carrega as 4 caixas do AFT, o Laser Mark e o CSL e entrega na embalagem manual. Na primeira falha do AFT, o módulo é retestado em outra caixa; os NOK caem numa gaveta trancada, aberta só por fora da gaiola. O Kanban 4 sai e o rack AFT desce 48 cm, para o lugar dele, para ficar no alcance do robô. Gaiola fechada conforme a NR-12, a validar na apreciação de riscos. <span id="robot-note">Cobot UR10e com a cinemática do ROS-Industrial universal_robot e modelos 3D originais (<a href="/licencas/LICENSE-UR10e.txt">licença BSD</a>).</span> Estudo conceitual. <a href="/">Portal</a></footer>
+      Posto FA-03 WCM da HARMAN Brazil Automotive: célula separada à direita do FA02, ligada por esteiras, com corredores de 1,2 m para os operadores. O robô abre a tampa de cada caixa do AFT, coloca o módulo, fecha e aperta o início; depois carrega o Laser Mark e o CSL e devolve pela esteira da embalagem manual. Na primeira falha do AFT, o módulo é retestado em outra caixa; os NOK vão para uma caixa vermelha com cadeado, esvaziada pela qualidade com o robô parado. Gaiola fechada conforme a NR-12, a validar na apreciação de riscos. <span id="robot-note">Cobot UR10e com a cinemática do ROS-Industrial universal_robot e modelos 3D originais (<a href="/licencas/LICENSE-UR10e.txt">licença BSD</a>).</span> Estudo conceitual. <a href="/">Portal</a></footer>
   </aside>
 </div>
 <script type="module" src="/src/projects/harman-wcm/main.ts"></script>

@@ -22,7 +22,7 @@ stage.renderer.toneMappingExposure = 0.95;
 stage.sun.castShadow = false;
 stage.renderer.shadowMap.enabled = false;
 const benchMin = page.num('bench');
-const room = buildRoom(stage.scene, { w: 9.2, d: 5.6, x: -2.2, z: 0.05, band: 0x006397, name: 'FA-03 · WCM', font: FONT });
+const room = buildRoom(stage.scene, { w: 11.8, d: 6.4, x: -2.45, z: 0.3, band: 0x006397, name: 'FA-03 · WCM', font: FONT });
 const M = createMaterials();
 const roboParam = new URLSearchParams(location.search).get('robo');
 const robotId = isRobotId(roboParam) ? roboParam : 'ur10e';
@@ -120,29 +120,29 @@ function panel() {
 // ---------- start ----------
 const at = (x: number, y: number, h: number) => { const [X, Z] = dwg(x, y); return { x: X, y: h, z: Z }; };
 const LABELS: LabelDef[] = [
-  { lines: ['AFT · 4 caixas (2 × 2)'], x: 1.4, y: 2.6, z: 0 },
-  { lines: ['Laser Mark + etiqueta'], x: 0.45, y: 2.3, z: 1.4 },
-  { lines: ['CSL'], x: -0.47, y: 2.1, z: 1.35 },
+  { lines: ['AFT · 4 caixas (2 × 2)'], x: 1.6, y: 2.6, z: 0 },
+  { lines: ['Laser Mark + etiqueta'], x: 0.45, y: 2.3, z: 1.6 },
+  { lines: ['CSL'], x: -0.47, y: 2.1, z: 1.55 },
   { lines: [`${robot.label} fixo · garra paralela`], x: 0, y: 2.0, z: 0 },
-  { lines: ['Entrada · vem do FA02'], ...at(5.75, 3.7, 1.3) },
-  { lines: ['Saída para a embalagem'], ...at(4.9, 2.45, 1.3) },
+  { lines: ['Entrada · operador coloca a peça'], ...at(5.75, 3.7, 1.3) },
+  { lines: ['Saída para a embalagem'], ...at(5.6, 2.07, 1.3) },
   { lines: ['Embalagem (manual)'], ...at(3.65, 1.25, 1.4) },
-  { lines: ['Caixa NOK (quarentena, com cadeado)'], x: 0.55, y: 1.35, z: -0.75 },
-  { lines: ['Gaiola NR-12 · porta com trava e bloqueio'], x: -0.95, y: 2.4, z: -0.15 },
-  { lines: ['IHM · rastreabilidade'], x: -0.3, y: 2.2, z: -2.05 },
+  { lines: ['Caixa NOK (quarentena, com cadeado)'], x: 0.5, y: 1.35, z: -0.82 },
+  { lines: ['Gaiola NR-12 · porta com trava e bloqueio'], x: -1.5, y: 2.4, z: -0.15 },
+  { lines: ['IHM · rastreabilidade'], x: -0.3, y: 2.2, z: -2.2 },
 ];
 for (let i = 0; i < 300; i++) cell.step(1 / 30); // 10 s: the cell is already working when the page opens
 cell.resetStats();
 page.start({
   first: 'celula',
   views: {
-    celula: { pos: [-3.4, 3.9, -3.0], target: [-0.3, 0.9, 0.1] },
-    aft: { pos: [-0.65, 1.95, -0.45], target: [0.85, 1.2, 0.05] },
-    laser: { pos: [-0.3, 2.0, -0.7], target: [0.0, 1.05, 0.85] },
-    entrada: { pos: [-2.6, 2.6, -2.4], target: [-0.9, 0.9, -0.3] },
-    cima: { pos: [-2.2, 10.5, 0.01], target: [-2.2, 0, 0] },
+    celula: { pos: [-3.8, 4.2, -3.3], target: [-0.2, 0.9, 0.1] },
+    aft: { pos: [-0.5, 1.95, -0.45], target: [1.05, 1.2, 0.05] },
+    laser: { pos: [-0.3, 2.0, -0.6], target: [0.0, 1.05, 1.05] },
+    entrada: { pos: [-3.3, 3.1, -3.3], target: [-1.2, 0.85, -0.7] },
+    cima: { pos: [-2.45, 12, 0.31], target: [-2.45, 0, 0.3] },
   },
-  tour: { positions: [[-3.4, 3.9, -3.0], [-3.6, 3.4, 2.6], [-0.65, 1.95, -0.45], [-0.3, 2.0, -0.7], [-2.6, 2.6, -2.4]], targets: [[-0.3, 0.9, 0.1], [-0.6, 0.9, 0.3], [0.85, 1.2, 0.05], [0.0, 1.05, 0.85], [-0.9, 0.9, -0.3]], seconds: 50 },
+  tour: { positions: [[-3.8, 4.2, -3.3], [-3.9, 3.4, 2.9], [-0.5, 1.95, -0.45], [-0.3, 2.0, -0.6], [-3.3, 3.1, -3.3]], targets: [[-0.2, 0.9, 0.1], [-0.6, 0.9, 0.3], [1.05, 1.2, 0.05], [0.0, 1.05, 1.05], [-1.2, 0.85, -0.7]], seconds: 50 },
   labels: LABELS,
   step: dt => cell.step(dt),
   frame: () => { room.ceiling.visible = stage.camera.position.y < room.h - 0.1; },
@@ -157,7 +157,7 @@ declare global {
   }
 }
 window.__wcm = { cell, stage, panel, setIkIters };
-(window as unknown as { __capa: () => void }).__capa = () => { stage.camera.position.set(-3.0, 3.6, -2.7); stage.controls.target.set(-0.25, 0.95, 0.15); stage.controls.update(); };
+(window as unknown as { __capa: () => void }).__capa = () => { stage.camera.position.set(-3.4, 3.9, -3.0); stage.controls.target.set(-0.2, 0.95, 0.15); stage.controls.update(); };
 if (benchMin) {
   const t0 = performance.now();
   for (let i = 0, n = Math.round(benchMin * 60 * 30); i < n; i++) cell.step(1 / 30);
