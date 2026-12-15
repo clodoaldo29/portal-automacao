@@ -22,7 +22,7 @@ stage.renderer.toneMappingExposure = 0.95;
 stage.sun.castShadow = false;
 stage.renderer.shadowMap.enabled = false;
 const benchMin = page.num('bench');
-const room = buildRoom(stage.scene, { w: 7.8, d: 5.8, x: -1.65, z: -0.4, band: 0x006397, name: 'FA-03 · WCM', font: FONT });
+const room = buildRoom(stage.scene, { w: 9.2, d: 5.6, x: -2.2, z: 0.05, band: 0x006397, name: 'FA-03 · WCM', font: FONT });
 const M = createMaterials();
 const roboParam = new URLSearchParams(location.search).get('robo');
 const robotId = isRobotId(roboParam) ? roboParam : 'ur10e';
@@ -120,29 +120,29 @@ function panel() {
 // ---------- start ----------
 const at = (x: number, y: number, h: number) => { const [X, Z] = dwg(x, y); return { x: X, y: h, z: Z }; };
 const LABELS: LabelDef[] = [
-  { lines: ['AFT · 4 caixas (2 × 2)'], ...at(6.5, 2.85, 2.6) },
-  { lines: ['Laser Mark + etiqueta'], ...at(6.5, 1.9, 2.3) },
-  { lines: ['CSL'], ...at(4.78, 1.15, 2.1) },
-  { lines: [`${robot.label} fixo · garra paralela`], ...at(5.25, 2.35, 2.0) },
-  { lines: ['Entrada · vem do FA02'], ...at(5.72, 3.85, 1.3) },
-  { lines: ['Saída para a embalagem'], ...at(3.7, 2.1, 1.3) },
+  { lines: ['AFT · 4 caixas (2 × 2)'], x: 1.4, y: 2.6, z: 0 },
+  { lines: ['Laser Mark + etiqueta'], x: 0.45, y: 2.3, z: 1.4 },
+  { lines: ['CSL'], x: -0.47, y: 2.1, z: 1.35 },
+  { lines: [`${robot.label} fixo · garra paralela`], x: 0, y: 2.0, z: 0 },
+  { lines: ['Entrada · vem do FA02'], ...at(5.75, 3.7, 1.3) },
+  { lines: ['Saída para a embalagem'], ...at(4.9, 2.45, 1.3) },
   { lines: ['Embalagem (manual)'], ...at(3.65, 1.25, 1.4) },
-  { lines: ['Gaveta NOK trancada (abre por fora)'], ...at(4.1, 2.7, 1.3) },
-  { lines: ['Gaiola NR-12 · porta com trava e bloqueio'], ...at(4.77, 3.1, 2.4) },
-  { lines: ['IHM · rastreabilidade'], x: -1.95, y: 2.2, z: -0.55 },
+  { lines: ['Caixa NOK (quarentena, com cadeado)'], x: 0.55, y: 1.35, z: -0.75 },
+  { lines: ['Gaiola NR-12 · porta com trava e bloqueio'], x: -0.95, y: 2.4, z: -0.15 },
+  { lines: ['IHM · rastreabilidade'], x: -0.3, y: 2.2, z: -2.05 },
 ];
 for (let i = 0; i < 300; i++) cell.step(1 / 30); // 10 s: the cell is already working when the page opens
 cell.resetStats();
 page.start({
   first: 'celula',
   views: {
-    celula: { pos: [-2.9, 3.9, -2.7], target: [-0.2, 0.9, 0.0] },
-    aft: { pos: [-0.75, 1.95, 0.55], target: [0.73, 1.2, -0.55] },
-    laser: { pos: [-0.45, 2.1, -0.5], target: [0.3, 1.05, 0.75] },
-    entrada: { pos: [-0.4, 2.8, -2.9], target: [0.2, 0.9, -0.5] },
-    cima: { pos: [-1.6, 9.5, 0.01], target: [-1.6, 0, 0] },
+    celula: { pos: [-3.4, 3.9, -3.0], target: [-0.3, 0.9, 0.1] },
+    aft: { pos: [-0.65, 1.95, -0.45], target: [0.85, 1.2, 0.05] },
+    laser: { pos: [-0.3, 2.0, -0.7], target: [0.0, 1.05, 0.85] },
+    entrada: { pos: [-2.6, 2.6, -2.4], target: [-0.9, 0.9, -0.3] },
+    cima: { pos: [-2.2, 10.5, 0.01], target: [-2.2, 0, 0] },
   },
-  tour: { positions: [[-2.9, 3.9, -2.7], [-3.0, 3.6, 2.8], [-0.75, 1.95, 0.55], [-0.45, 2.1, -0.5], [-0.4, 2.8, -2.9]], targets: [[-0.2, 0.9, 0.0], [-0.2, 0.9, -0.1], [0.73, 1.2, -0.55], [0.3, 1.05, 0.75], [0.2, 0.9, -0.5]], seconds: 50 },
+  tour: { positions: [[-3.4, 3.9, -3.0], [-3.6, 3.4, 2.6], [-0.65, 1.95, -0.45], [-0.3, 2.0, -0.7], [-2.6, 2.6, -2.4]], targets: [[-0.3, 0.9, 0.1], [-0.6, 0.9, 0.3], [0.85, 1.2, 0.05], [0.0, 1.05, 0.85], [-0.9, 0.9, -0.3]], seconds: 50 },
   labels: LABELS,
   step: dt => cell.step(dt),
   frame: () => { room.ceiling.visible = stage.camera.position.y < room.h - 0.1; },
@@ -157,7 +157,7 @@ declare global {
   }
 }
 window.__wcm = { cell, stage, panel, setIkIters };
-(window as unknown as { __capa: () => void }).__capa = () => { stage.camera.position.set(-2.7, 3.5, -2.5); stage.controls.target.set(-0.15, 0.95, 0.05); stage.controls.update(); };
+(window as unknown as { __capa: () => void }).__capa = () => { stage.camera.position.set(-3.0, 3.6, -2.7); stage.controls.target.set(-0.25, 0.95, 0.15); stage.controls.update(); };
 if (benchMin) {
   const t0 = performance.now();
   for (let i = 0, n = Math.round(benchMin * 60 * 30); i < n; i++) cell.step(1 / 30);

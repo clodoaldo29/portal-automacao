@@ -1,13 +1,14 @@
 // HARMAN WCM · robotic cell for OP4–OP7 of the FA-03 WCM line. REAL SCALE (metres).
 //
-// Layout from HARMAN's drawing (Layout WCM.dwg): the robot stands where HARMAN marked it, in the free floor between the
-// AFT rack, the Laser Mark and the CSL. One fixed robot (no track) serves:
-// - the AFT rack (4 test boxes, 2 × 2, as in the video), front toward the robot;
-// - the Laser Mark + label machine; the CSL machine;
-// - the infeed: a short belt from Screw WCM 2 (FA02), through the gap between FA02 and the AFT (green mark);
-// - the outfeed: a short belt to the manual packing (green mark), and a locked NOK drawer through the cage wall.
-// Changes to the drawing: Kanban 4 is gone (the robot buffers) and the AFT rack moves 48 cm down to the Laser (in the
-// Kanban 4 place), so that its boxes are within reach and the robot keeps 0.75 m from the cage walls. The other posts of the drawing are shown for context, as plain blocks.
+// Layout: the FA-03 line of HARMAN's drawing (Layout WCM.dwg) stays as it is up to Screw WCM 2 (FA02); the AFT rack,
+// the Laser Mark and the CSL leave the line and go into a SEPARATE robotic cell to the right of FA02 (user's decision,
+// 15/12/2026: the line is too tight for a robot among the operators). The cell keeps the sequence with two belts:
+// - infeed: from FA02, along the front of the line's top row, into the cell from the west;
+// - outfeed: from the cell back west to the manual packing (the operator takes the modules at its end).
+// In the cell one fixed robot (no track) serves the AFT rack (4 boxes, 2 × 2, east), the Laser Mark + label and the CSL
+// (side by side, south) and a red NOK quarantine box in the north-east corner. Kanban 4 is no longer needed (it buffered
+// between the AFT and the Laser; the robot does that now) and the outfeed runs where it stood. The other posts of the
+// drawing are shown for context, as plain blocks.
 //
 // Flow: infeed → AFT (first failure: retest in ANOTHER box; second failure: NOK) → Laser Mark → CSL → packing.
 // A closed NR-12 cage (the machines close their own sides) surrounds the robot; it can be hidden.
@@ -28,19 +29,20 @@ import { Track, line } from '../../sim/track';
 import { DEFAULT_WCM, newUnit, testPasses, type WcmParams } from './logic';
 
 // ---------- layout ----------
-/** Robot axis in the drawing (metres): world x = drawing x − RX, world z = −(drawing y − RY). */
-const RX = 5.25, RY = 2.35;
+/** Robot axis in the drawing (metres), in the new cell right after FA02 (west wall 25 cm from it): world x = drawing x − RX, world z = −(drawing y − RY). */
+const RX = 6.75, RY = 2.9;
 export const dwg = (x: number, y: number): [number, number] => [x - RX, -(y - RY)];
 /**
- * Robots to choose from (HARMAN uses only UR or KUKA). `ped`: pedestal height: the UR10e shoulder near 1.08 m; the UR20
- * one lower (0.89 m: its long upper arm would lift the elbow to the cage top), the KUKA A2 too (0.875 m), so its arm slopes down to the machine windows and the wrist stays bent (straight is a wrist
- * singularity). `tuck`: tool radius while turning (the long UR20 arm folds less, or its elbow swings into the cage). `move`: time scale of the moves, from the joint speeds in the data sheets: UR10e 120/120/180 °/s on the
- * main axes, UR20 120/120/150, KUKA KR 10 R1440-2 220/210/270 (≈ 1.8 × the UR10e). PROVISIONAL: real cycle times
- * depend on the programmed speeds and accelerations.
+ * Robots to choose from (HARMAN uses only UR or KUKA). `ped`: pedestal height (UR shoulders near 1.08 m; the KUKA A2
+ * lower, 0.875 m, so its arm slopes down to the machine windows and the wrist stays bent: straight is a wrist
+ * singularity). `tuck`: tool radius while turning. `dip`: tool tilt while turning (KUKA, same reason). `move`: time scale
+ * of the moves, from the joint speeds in the data sheets: UR10e 120/120/180 °/s on the main axes, UR20 120/120/150,
+ * KUKA KR 10 R1440-2 220/210/270 (≈ 1.8 × the UR10e). PROVISIONAL: real cycle times depend on the programmed speeds
+ * and accelerations.
  */
 export const ROBOTS = {
   ur10e: { label: 'UR10e', model: UR10E, ped: 0.9, pedW: 0.36, move: 0.75, tuck: 0.38, safe: 1.3, dip: 0, iters: 10 },
-  ur20: { label: 'UR20', model: UR20, ped: 0.65, pedW: 0.36, move: 0.8, tuck: 0.5, safe: 1.3, dip: 0, iters: 10 },
+  ur20: { label: 'UR20', model: UR20, ped: 0.85, pedW: 0.36, move: 0.8, tuck: 0.5, safe: 1.3, dip: 0, iters: 10 },
   kuka: { label: 'KUKA KR 10 R1440-2', model: KR10_R1440, ped: 0.45, pedW: 0.42, move: 0.42, tuck: 0.4, safe: 1.3, dip: 0.35, iters: 30 },
 } satisfies Record<string, RobotSpec>;
 interface RobotSpec { label: string; model: URModel; ped: number; pedW: number; move: number; tuck: number; safe: number; dip: number; iters: number }
@@ -54,24 +56,27 @@ const SEAT_IN = 0.005 + MOD.t / 2;
 const GRIP_D = 0.2, APPROACH = 0.1;
 /** Window for a standing module, with room for the open fingers. */
 const WIN = { w: 0.27, h: 0.17 };
-/** AFT rack (drawing: x 5.98–7.13, moved to y 2.30–3.37): front plane, 2 columns (z) × 2 rows of boxes. */
-const AFT = { x: dwg(5.98, 0)[0], z0: dwg(0, 3.37)[1], z1: dwg(0, 2.3)[1], depth: 1.15, cols: [dwg(0, 3.1)[1], dwg(0, 2.53)[1]], rows: [1.36, 1.05], y0: 0.75, y1: 1.62, h: 1.95 };
-/** Laser Mark (drawing: x 5.93–7.08, y 1.49–2.29): front plane x, z range; one window. */
-const LASER = { x: dwg(5.93, 0)[0], z0: dwg(0, 2.29)[1], z1: dwg(0, 1.49)[1], depth: 1.15, y: 1.06, h: 1.95 };
-/** CSL (drawing: x 4.30–5.25, y 0.65–1.65): x range, front plane z; one window. */
-const CSL = { x0: dwg(4.3, 0)[0], x1: dwg(5.25, 0)[0], z: dwg(0, 1.65)[1], depth: 1.0, y: 1.06, h: 1.8 };
-/** Infeed belt along z in the FA02 / AFT gap (from the FA02 corner to the pick point); outfeed belt along x to packing. */
-const IN = { x: dwg(5.72, 0)[0], z0: dwg(0, 3.95)[1], z1: dwg(0, 2.86)[1], top: 0.8, pick: dwg(0, 2.95)[1], speed: 0.15, w: 0.3 };
-const OUT = { z: dwg(0, 2.1)[1], x0: dwg(4.68, 0)[0], x1: dwg(3.45, 0)[0], top: 0.85, place: dwg(4.75, 0)[0], speed: 0.2, w: 0.22 };
-/** NOK cabinet through the west wall: hatch inside (x from xIn to hatch), locked drawer outside (face at xOut). */
-const NOKC = { z: dwg(0, 2.7)[1], xIn: dwg(4.72, 0)[0], hatch: dwg(4.48, 0)[0], xOut: dwg(4.08, 0)[0], top: 0.95, w: 0.36 };
-/** NR-12 cage: west and north walls, FA02 side, height, mesh; door on the north wall (FA02 aisle). */
-const CAGE = { xw: dwg(4.3, 0)[0], zn: dwg(0, 3.1)[1], xFa: dwg(5.25, 0)[0], zGap: dwg(0, 3.42)[1], h: 2.0, mesh: 0.03, door: [dwg(4.42, 0)[0], dwg(5.12, 0)[0]] as const };
-/** HMI outside the cage, on the aisle north-west of the cell, facing the people who come along it. */
-const HMI = { x: -1.95, z: -0.55, ry: -2.6 };
+/** AFT rack (1.15 × 1.15 m, as in the drawing) on the east side, front 0.85 m from the robot: 2 columns (z) × 2 rows. */
+const AFT = { x: 0.85, z0: -0.575, z1: 0.575, depth: 1.15, cols: [-0.285, 0.285], rows: [1.36, 1.05], y0: 0.75, y1: 1.62, h: 1.95 };
+/** Laser Mark (front 0.8 m wide, 1.15 deep) and CSL (0.95 × 1.0) side by side on the south side, fronts 0.85 m from the robot. */
+const LASER = { x0: 0.05, x1: 0.85, z: 0.85, depth: 1.15, y: 1.06, h: 1.95 };
+const CSL = { x0: -0.95, x1: 0.0, z: 0.85, depth: 1.0, y: 1.06, h: 1.8 };
+/** Infeed belt along x from FA02 (drawing x 5.6) into the cell, 0.8 m north of the robot; outfeed belt along x back to packing. */
+const IN = { z: -0.8, x0: dwg(5.6, 0)[0], x1: 0.25, top: 0.8, pick: 0.1, speed: 0.15, w: 0.3 };
+const OUT = { z: 0.45, x0: -0.3, x1: dwg(4.35, 0)[0], top: 0.85, place: -0.42, speed: 0.2, w: 0.22 };
+/**
+ * NOK: red quarantine box (lid with a slot and a padlock) on a stand in the north-east corner of the cell. The robot drops
+ * the module through the slot; quality empties it with the robot stopped (access through the door).
+ */
+const NOKB = { x: 0.55, z: -0.75, w: 0.36, d: 0.28, stand: 0.55, h: 0.35, top: 0.9 };
+/** NR-12 cage: west, north and east walls (the machines close the south and part of the east); door on the west wall,
+ *  between the two belts (z range). */
+const CAGE = { xw: -0.95, zn: -1.3, xe: 0.85, zs: 0.85, h: 2.0, mesh: 0.03, door: [-0.5, 0.2] as const };
+/** HMI outside the cage, north of it, facing the people who come along the line. */
+const HMI = { x: -0.3, z: -2.05, ry: Math.PI };
 /** Robot travel: tool radius when turning, flange height while turning. */
-/** Base turn limit (rad, base angle measured from +x toward −z): about 115°, to the north-north-west. */
-const BASE_CUT = 2.0;
+/** Base turn limit (rad, base angle measured from +x toward −z): about 150°, to the north-west (the door side). */
+const BASE_CUT = 2.6;
 /** IK iterations per frame: the robot's own (the KUKA wrist passes near its singularity and needs more), unless set. */
 let IK_ITERS: number | null = null;
 export const setIkIters = (n: number) => { IK_ITERS = n; };
@@ -271,7 +276,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
     shadowify(st.g);
     return st;
   }
-  processMachine('laser', 'LASER MARK + ETIQUETA', LASER.x, (LASER.z0 + LASER.z1) / 2, -Math.PI / 2, LASER.z1 - LASER.z0, LASER.depth, LASER.y, LASER.h);
+  processMachine('laser', 'LASER MARK + ETIQUETA', (LASER.x0 + LASER.x1) / 2, LASER.z, Math.PI, LASER.x1 - LASER.x0, LASER.depth, LASER.y, LASER.h);
   processMachine('csl', 'CSL', (CSL.x0 + CSL.x1) / 2, CSL.z, Math.PI, CSL.x1 - CSL.x0, CSL.depth, CSL.y, CSL.h);
   const aftSlots = slots.filter(s => s.kind === 'aft'), laserSlot = slots.find(s => s.kind === 'laser')!, cslSlot = slots.find(s => s.kind === 'csl')!;
 
@@ -313,41 +318,44 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   { const [px, pz] = dwg(1.86, 1.81); scene.add(at(box(0.9, 0.7, 0.9, std(0xc9a46a, 0.05, 0.85)), px, 0.5, pz)); }
   { const [px, pz] = dwg(3.43, 1.38); scene.add(at(cyl(0.12, 0.12, 0.08, M.dark, 20), px, 0.94, pz)); }
 
-  // ---------- belts ----------
-  const inTex = buildConveyor(scene, M, new Track([line(IN.x, IN.z0, IN.x, IN.z1)], false), IN.w, IN.top, { evenLegs: true });
+  // ---------- belts (along x) ----------
+  const inTex = buildConveyor(scene, M, new Track([line(IN.x0, IN.z, IN.x1, IN.z)], false), IN.w, IN.top, { evenLegs: true });
   const outTex = buildConveyor(scene, M, new Track([line(OUT.x0, OUT.z, OUT.x1, OUT.z)], false), OUT.w, OUT.top, { evenLegs: true });
-  obstacles.push(obstacleBox('esteira de entrada', IN.x, (IN.top - 0.005) / 2, (IN.z0 + IN.z1) / 2, IN.w + 0.1, IN.top - 0.005, IN.z1 - IN.z0));
-  for (const s of [-1, 1]) obstacles.push(obstacleBox('guia da esteira de entrada', IN.x + s * (IN.w / 2 + 0.03), IN.top + 0.02, (IN.z0 + IN.z1) / 2, 0.05, 0.05, IN.z1 - IN.z0));
-  obstacles.push(obstacleBox('esteira de saída', (OUT.x0 + OUT.x1) / 2, (OUT.top - 0.005) / 2, OUT.z, OUT.x0 - OUT.x1, OUT.top - 0.005, OUT.w + 0.1));
-  for (const s of [-1, 1]) obstacles.push(obstacleBox('guia da esteira de saída', (OUT.x0 + OUT.x1) / 2, OUT.top + 0.02, OUT.z + s * (OUT.w / 2 + 0.03), OUT.x0 - OUT.x1, 0.05, 0.05));
-  solid('batente da entrada', IN.x, IN.top + 0.02, IN.pick + MOD.h / 2 + 0.022, IN.w - 0.04, 0.03, 0.02, M.yellow);
+  for (const [nm, B] of [['esteira de entrada', IN], ['esteira de saída', OUT]] as const) {
+    const xa = Math.min(B.x0, B.x1), xb = Math.max(B.x0, B.x1);
+    obstacles.push(obstacleBox(nm, (xa + xb) / 2, (B.top - 0.005) / 2, B.z, xb - xa, B.top - 0.005, B.w + 0.1));
+    for (const s of [-1, 1]) obstacles.push(obstacleBox(`guia da ${nm}`, (xa + xb) / 2, B.top + 0.02, B.z + s * (B.w / 2 + 0.03), xb - xa, 0.05, 0.05));
+  }
+  // modules ride across the infeed (long side along z); the stopper holds the first one at the pick point
+  solid('batente da entrada', IN.pick + MOD.h / 2 + 0.022, IN.top + 0.02, IN.z, 0.02, 0.03, IN.w - 0.04, M.yellow);
   const outSign = plate('PARA A EMBALAGEM', 0.3, 0.05);
-  outSign.position.set((OUT.x1 + CAGE.xw) / 2, OUT.top - 0.08, OUT.z + OUT.w / 2 + 0.062);
+  outSign.position.set(CAGE.xw - 0.7, OUT.top - 0.08, OUT.z + OUT.w / 2 + 0.062);
   scene.add(outSign);
+  const inSign = plate('DO FA02', 0.2, 0.05);
+  inSign.position.set(CAGE.xw - 0.7, IN.top - 0.08, IN.z + IN.w / 2 + 0.062);
+  scene.add(inSign);
 
-  // ---------- NOK cabinet: closed box through the west wall; hatch on top inside, locked drawer outside ----------
-  const red = std(0xc93636, 0.1, 0.5);
-  const ncx = (NOKC.xIn + NOKC.xOut) / 2;
-  solid('armário NOK', ncx, (NOKC.top - 0.005) / 2, NOKC.z, NOKC.xIn - NOKC.xOut, NOKC.top - 0.005, NOKC.w, M.cabinet);
-  scene.add(at(box(NOKC.xIn - NOKC.hatch - 0.04, 0.004, NOKC.w - 0.04, std(0x15171b, 0.2, 0.8)), (NOKC.xIn + NOKC.hatch) / 2, NOKC.top - 0.002, NOKC.z));
-  for (const s of [-1, 1]) solid('borda da gaveta NOK', (NOKC.xIn + NOKC.hatch) / 2, NOKC.top + 0.02, NOKC.z + s * (NOKC.w / 2 - 0.0075), NOKC.xIn - NOKC.hatch, 0.04, 0.015, red);
-  scene.add(at(box(0.015, 0.04, NOKC.w, red), NOKC.hatch - 0.0075, NOKC.top + 0.02, NOKC.z));
+  // ---------- NOK: red quarantine box on a stand, lid with a slot, padlock; counter on its front ----------
+  const red = std(0xc93636, 0.1, 0.5), NOK_Z = NOKB.z;
+  solid('caixa NOK', NOKB.x, NOKB.top / 2, NOKB.z, NOKB.w, NOKB.top, NOKB.d, red);
+  scene.children[scene.children.length - 1].visible = false; // drawn below in parts (the obstacle is the whole box)
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) scene.add(at(box(0.03, NOKB.stand, 0.03, M.alu), NOKB.x + sx * (NOKB.w / 2 - 0.02), NOKB.stand / 2, NOKB.z + sz * (NOKB.d / 2 - 0.02)));
+  scene.add(at(box(NOKB.w, 0.02, NOKB.d, M.aluDark), NOKB.x, NOKB.stand - 0.01, NOKB.z));
+  scene.add(at(box(NOKB.w - 0.01, NOKB.h - 0.02, NOKB.d - 0.01, red), NOKB.x, NOKB.stand + (NOKB.h - 0.02) / 2, NOKB.z));
+  scene.add(at(box(NOKB.w + 0.01, 0.02, NOKB.d + 0.01, M.dark), NOKB.x, NOKB.top - 0.01, NOKB.z)); // lid
+  scene.add(at(box(MOD.l + 0.06, 0.004, MOD.h + 0.06, std(0x050608, 0.2, 0.9)), NOKB.x, NOKB.top + 0.002, NOKB.z)); // slot
+  scene.add(at(box(0.012, 0.05, 0.04, M.alu), NOKB.x - NOKB.w / 2 - 0.006, NOKB.top - 0.04, NOKB.z + 0.06)); // hasp
+  scene.add(at(box(0.02, 0.045, 0.035, std(0xd62828, 0.1, 0.4)), NOKB.x - NOKB.w / 2 - 0.02, NOKB.top - 0.075, NOKB.z + 0.06)); // padlock
   {
-    const d = new THREE.Group();
-    d.position.set(NOKC.xOut, 0, NOKC.z); d.rotation.y = -Math.PI / 2; // drawer face looks west (−x)
-    scene.add(d);
-    d.add(at(box(NOKC.w - 0.04, 0.4, 0.02, std(0xb22a2a, 0.1, 0.5)), 0, 0.5, 0.01));
-    d.add(at(box(0.18, 0.025, 0.03, M.alu), 0, 0.63, 0.035));
-    d.add(at(cyl(0.02, 0.02, 0.02, M.alu, 16), 0.12, 0.63, 0.03).rotateX(Math.PI / 2));
-    const sign = plate('NOK · TRANCADO', 0.32, 0.055);
-    sign.position.set(0, 0.86, 0.001);
-    d.add(sign);
+    const sign = plate('NOK · QUARENTENA', 0.26, 0.045);
+    sign.position.set(NOKB.x - NOKB.w / 2 - 0.006, NOKB.stand + 0.24, NOKB.z); sign.rotation.y = -Math.PI / 2;
+    scene.add(sign);
   }
   const [nc, ng] = mk(256, 96);
   const nokTex = canvasTex(nc);
   {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.055), new THREE.MeshBasicMaterial({ map: nokTex, toneMapped: false, ...ON_TOP }));
-    m.position.set(NOKC.xOut - 0.001, 0.77, NOKC.z); m.rotation.y = -Math.PI / 2;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.045), new THREE.MeshBasicMaterial({ map: nokTex, toneMapped: false, ...ON_TOP }));
+    m.position.set(NOKB.x - NOKB.w / 2 - 0.006, NOKB.stand + 0.11, NOKB.z - 0.04); m.rotation.y = -Math.PI / 2;
     scene.add(m);
   }
   let nokIn = 0;
@@ -360,7 +368,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   drawNok();
   const dropping: { obj: THREE.Object3D; u: number }[] = [];
 
-  // ---------- NR-12 cage: mesh panels to the floor; the machines close their own sides ----------
+  // ---------- NR-12 cage: mesh panels to the floor; the machines close the south side and most of the east ----------
   const cage = new THREE.Group();
   scene.add(cage);
   const [mc, mg] = mk(128, 128);
@@ -395,35 +403,34 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   }
   const postAt = (x: number, z: number) => { cage.add(at(box(0.05, H + 0.04, 0.05, post), x, (H + 0.04) / 2, z)); obstacles.push(obstacleBox('poste da gaiola', x, (H + 0.04) / 2, z, 0.05, H + 0.04, 0.05)); };
   const gap = 0.03;
-  // west wall (CSL corner → north corner): output belt window (curtain), NOK cabinet (panel above it)
-  const zCsl = CSL.z, zOutA = OUT.z - 0.2, zOutB = OUT.z + 0.2, zNokA = NOKC.z - NOKC.w / 2 - 0.03, zNokB = NOKC.z + NOKC.w / 2 + 0.03;
+  // west wall (north corner → CSL corner): infeed window, door, outfeed window (light curtains at the windows)
+  const inA = IN.z - 0.22, inB = IN.z + 0.2, outA = OUT.z - 0.2, outB = OUT.z + 0.2;
   for (const [a, b, y0, y1] of [
-    [C.zn, zNokA, 0.02, H], [zNokA, zNokB, NOKC.top + 0.03, H], [zNokB, zOutA, 0.02, H],
-    [zOutA, zOutB, OUT.top + 0.3, H], [zOutA, zOutB, 0.02, OUT.top - 0.12], [zOutB, zCsl, 0.02, H],
+    [C.zn, inA, 0.02, H], [inA, inB, IN.top + 0.3, H], [inA, inB, 0.02, IN.top - 0.12], [inB, C.door[0], 0.02, H],
+    [C.door[1], outA, 0.02, H], [outA, outB, OUT.top + 0.3, H], [outA, outB, 0.02, OUT.top - 0.12], [outB, C.zs, 0.02, H],
   ] as const) panel(C.xw, a + gap, C.xw, b - gap, y0, y1);
-  // north wall (to the FA02 aisle), with the door; FA02 side; the gap to the AFT rack with the infeed window
-  panel(C.xw + gap, C.zn, C.door[0] - gap, C.zn, 0.02, H);
-  panel(C.door[1] + gap, C.zn, C.xFa - gap, C.zn, 0.02, H);
-  panel(C.xFa, C.zn - gap, C.xFa, C.zGap + gap, 0.02, H);
-  const inA = IN.x - 0.22, inB = IN.x + 0.22;
-  panel(C.xFa + gap, C.zGap, inA - gap, C.zGap, 0.02, H);
-  panel(inA + gap, C.zGap, inB - gap, C.zGap, IN.top + 0.3, H); panel(inA + gap, C.zGap, inB - gap, C.zGap, 0.02, IN.top - 0.12);
-  panel(inB + gap, C.zGap, AFT.x - 0.02, C.zGap, 0.02, H);
-  // between the AFT rack and the Laser, and between the Laser and the CSL (south side)
-  panel(CSL.x1 + gap, CSL.z - 0.02, LASER.x - gap, CSL.z - 0.02, 0.02, H);
-  for (const [x, z] of [[C.xw, C.zn], [C.xw, zNokA], [C.xw, zNokB], [C.xw, zOutA], [C.xw, zOutB], [C.xw, zCsl], [C.door[0], C.zn], [C.door[1], C.zn], [C.xFa, C.zn], [C.xFa, C.zGap], [inA, C.zGap], [inB, C.zGap]] as const) postAt(x, z);
-  // light curtains at the belt windows
-  for (const z of [zOutA + 0.05, zOutB - 0.05]) cage.add(at(box(0.035, 0.4, 0.035, M.yellow), C.xw + 0.05, OUT.top + 0.12, z));
-  for (const x of [inA + 0.05, inB - 0.05]) cage.add(at(box(0.035, 0.4, 0.035, M.yellow), x, IN.top + 0.12, C.zGap + 0.05));
-  // door (closed): leaf, handle, guard-locking switch with a steady lamp, lockout hasp and padlock, escape release inside
+  // north wall; east wall north and south of the AFT rack; the gap Laser / CSL
+  const nMid = (C.xw + C.xe) / 2;
+  panel(C.xw + gap, C.zn, nMid - gap, C.zn, 0.02, H);
+  panel(nMid + gap, C.zn, C.xe - gap, C.zn, 0.02, H);
+  panel(C.xe, C.zn + gap, C.xe, AFT.z0 - 0.02, 0.02, H);
+  panel(C.xe, AFT.z1 + 0.02, C.xe, C.zs - gap, 0.02, H);
+  panel(CSL.x1 + 0.005, C.zs, LASER.x0 - 0.005, C.zs, 0.02, H);
+  for (const [x, z] of [[C.xw, C.zn], [C.xw, inA], [C.xw, inB], [C.xw, C.door[0]], [C.xw, C.door[1]], [C.xw, outA], [C.xw, outB], [C.xw, C.zs],
+    [nMid, C.zn], [C.xe, C.zn]] as const) postAt(x, z);
+  for (const z of [inA + 0.05, inB - 0.05]) cage.add(at(box(0.035, 0.4, 0.035, M.yellow), C.xw + 0.05, IN.top + 0.12, z));
+  for (const z of [outA + 0.05, outB - 0.05]) cage.add(at(box(0.035, 0.4, 0.035, M.yellow), C.xw + 0.05, OUT.top + 0.12, z));
+  // door (closed, outside face toward −x): leaf, handle, guard-locking switch with a steady lamp, lockout hasp and
+  // padlock, escape release inside
   const yel = std(0xf2c230, 0.1, 0.4), redM = std(0xd62828, 0.1, 0.4), lit = (c: number) => std(c, 0, 0.4, { emissive: new THREE.Color(c), emissiveIntensity: 0.8 });
-  panel(C.door[0] + 0.04, C.zn - 0.04, C.door[1] - 0.04, C.zn - 0.04, 0.06, H - 0.04);
-  cage.add(at(box(0.03, 0.22, 0.04, M.dark), C.door[1] - 0.12, 1.05, C.zn - 0.08));
-  cage.add(at(box(0.08, 0.16, 0.06, yel), C.door[1] - 0.1, 1.3, C.zn - 0.09));
-  cage.add(at(box(0.03, 0.03, 0.02, lit(0x22c55e)), C.door[1] - 0.1, 1.34, C.zn - 0.125));
-  cage.add(at(box(0.06, 0.08, 0.02, M.alu), C.door[1] - 0.1, 1.15, C.zn - 0.07));
-  cage.add(at(box(0.04, 0.05, 0.02, redM), C.door[1] - 0.1, 1.1, C.zn - 0.085));
-  cage.add(at(box(0.04, 0.12, 0.05, redM), C.door[1] - 0.1, 1.3, C.zn + 0.04));
+  const dz = C.door[1] - 0.12; // lock side
+  panel(C.xw - 0.04, C.door[0] + 0.04, C.xw - 0.04, C.door[1] - 0.04, 0.06, H - 0.04);
+  cage.add(at(box(0.04, 0.22, 0.03, M.dark), C.xw - 0.08, 1.05, dz));
+  cage.add(at(box(0.06, 0.16, 0.08, yel), C.xw - 0.09, 1.3, dz + 0.02));
+  cage.add(at(box(0.02, 0.03, 0.03, lit(0x22c55e)), C.xw - 0.125, 1.34, dz + 0.02));
+  cage.add(at(box(0.02, 0.08, 0.06, M.alu), C.xw - 0.07, 1.15, dz + 0.02));
+  cage.add(at(box(0.02, 0.05, 0.04, redM), C.xw - 0.085, 1.1, dz + 0.02));
+  cage.add(at(box(0.05, 0.12, 0.04, redM), C.xw + 0.04, 1.3, dz + 0.02));
   const estop = (x: number, y: number, z: number, ry: number) => {
     const g = new THREE.Group();
     g.position.set(x, y, z); g.rotation.y = ry;
@@ -432,10 +439,10 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
     cage.add(g);
     return g;
   };
-  // access control box next to the door, on the FA02 aisle side: emergency stop, access request, reset, mode key
+  // access control box next to the door, outside: emergency stop, access request, reset, mode key
   {
     const ctrl = new THREE.Group();
-    ctrl.position.set(C.door[0] - 0.2, 0, C.zn - 0.1); ctrl.rotation.y = Math.PI;
+    ctrl.position.set(C.xw - 0.12, 0, C.door[0] - 0.12); ctrl.rotation.y = -Math.PI / 2;
     cage.add(ctrl);
     ctrl.add(at(box(0.05, 1.3, 0.05, post), 0, 0.65, -0.05));
     ctrl.add(at(box(0.2, 0.36, 0.1, std(0xd7dbe0, 0.2, 0.5)), 0, 1.3, 0));
@@ -447,22 +454,25 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
     s.position.set(0, 1.53, 0.051);
     ctrl.add(s);
   }
-  // emergency stops: at the outfeed end (packing), on the NOK drawer side, inside next to the door
+  // emergency stops: at the outfeed end (packing), at the infeed start (FA02), inside by the door
   estop(OUT.x1 + 0.1, OUT.top + 0.05, OUT.z + OUT.w / 2 + 0.12, 0);
-  estop(C.xw - 0.06, 1.25, NOKC.z + NOKC.w / 2 + 0.2, -Math.PI / 2);
-  estop(C.door[0] + 0.12, 1.3, C.zn + 0.05, 0);
+  estop(IN.x0 + 0.15, IN.top + 0.05, IN.z + IN.w / 2 + 0.12, 0);
+  estop(C.xw + 0.06, 1.3, C.door[0] + 0.12, Math.PI / 2);
+  for (const [x, z, h] of [[OUT.x1 + 0.1, OUT.z + OUT.w / 2 + 0.12, OUT.top + 0.01], [IN.x0 + 0.15, IN.z + IN.w / 2 + 0.12, IN.top + 0.01]]) cage.add(at(box(0.04, h, 0.04, post), x, h / 2, z - 0.05));
   // signs and floor stripes
   const warn = (txt: string, x: number, y: number, z: number, ry: number, w = 0.5) => { const p = plate(txt, w, 0.09, '#f2c230', '#111111'); p.position.set(x, y, z); p.rotation.y = ry; cage.add(p); };
   const dmid = (C.door[0] + C.door[1]) / 2;
-  warn('PERIGO · ROBÔ EM OPERAÇÃO', dmid, 1.78, C.zn - 0.07, Math.PI, 0.55);
-  warn('SOMENTE PESSOAL AUTORIZADO', dmid, 1.66, C.zn - 0.07, Math.PI, 0.55);
-  warn('PERIGO · ROBÔ EM OPERAÇÃO', C.xw - 0.03, 1.6, (zOutB + zCsl) / 2, -Math.PI / 2, 0.3);
-  warn('PERIGO · ROBÔ EM OPERAÇÃO', C.xw - 0.03, 1.6, NOKC.z, -Math.PI / 2, 0.3);
+  warn('PERIGO · ROBÔ EM OPERAÇÃO', C.xw - 0.07, 1.78, dmid, -Math.PI / 2, 0.55);
+  warn('SOMENTE PESSOAL AUTORIZADO', C.xw - 0.07, 1.66, dmid, -Math.PI / 2, 0.55);
+  warn('PERIGO · ROBÔ EM OPERAÇÃO', (C.xw + nMid) / 2, 1.6, C.zn - 0.03, Math.PI, 0.55);
+  warn('PERIGO · ROBÔ EM OPERAÇÃO', (nMid + C.xe) / 2, 1.6, C.zn - 0.03, Math.PI, 0.55);
   const floorMat = std(0xf2c230, 0, 0.7);
   const stripe = (x0: number, z0: number, x1: number, z1: number) => cage.add(at(box(Math.max(0.07, Math.abs(x1 - x0)), 0.004, Math.max(0.07, Math.abs(z1 - z0)), floorMat), (x0 + x1) / 2, 0.003, (z0 + z1) / 2));
   const o = 0.12;
-  stripe(C.xw - o, C.zn - o, C.xw - o, zNokA); stripe(C.xw - o, zNokB, C.xw - o, zOutA); stripe(C.xw - o, zOutB, C.xw - o, zCsl);
-  stripe(C.xw - o, C.zn - o, C.door[0] - 0.05, C.zn - o); stripe(C.door[1] + 0.05, C.zn - o, C.xFa, C.zn - o);
+  stripe(C.xw - o, C.zn - o, C.xw - o, inA - 0.05); stripe(C.xw - o, inB + 0.05, C.xw - o, C.door[0] - 0.05);
+  stripe(C.xw - o, C.door[1] + 0.05, C.xw - o, outA - 0.05); stripe(C.xw - o, outB + 0.05, C.xw - o, C.zs + o);
+  stripe(C.xw - o, C.zn - o, C.xe + o, C.zn - o);
+  stripe(C.xe + o, C.zn - o, C.xe + o, AFT.z0);
   shadowify(cage);
   const cageObstacles = new Set(obstacles.filter(x => x.name === 'gaiola NR-12' || x.name === 'poste da gaiola'));
 
@@ -487,7 +497,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   obstacles.push(obstacleBox('IHM', HMI.x, 1.0, HMI.z, 0.9, 2.0, 0.9));
   { const e = estop(0, 0, 0, 0); cage.remove(e); e.position.set(0.2, 1.3, 0.245); hmi.add(e); }
   const stack = new THREE.Group();
-  stack.position.set(C.xw + 0.1, H + 0.02, zCsl - 0.1); // at the packing corner, in view of the packing operator
+  stack.position.set(C.xw + 0.1, H + 0.02, C.zn + 0.1); // on the north-west corner, in view of the line
   scene.add(stack);
   stack.add(at(cyl(0.02, 0.02, 0.25, M.alu, 8), 0, 0.12, 0));
   const lights = [0xef4444, 0xf59e0b, 0x22c55e].map((c, i) => { const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.05, roughness: 0.35 }); stack.add(at(cyl(0.06, 0.06, 0.09, m, 16), 0, 0.3 + (2 - i) * 0.1, 0)); return m; });
@@ -518,10 +528,10 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   let fingerTarget = FINGER.open;
 
   const shoulder = () => arm.shoulderY;
-  /** Tool down over (x, z), grip point at height y; module long side along the given world angle (half turns). */
-  function downPose(x: number, y: number, z: number): Pose {
+  /** Tool down over (x, z), grip point at height y; fingers (module long side) along the world angle `along` (half turns). */
+  function downPose(x: number, y: number, z: number, along = 0): Pose {
     const p = poseAt(arm, x, z, y + GRIP_D);
-    return [p[0], p[1], p[2], 0, Math.PI * Math.round((p[0] - Math.PI / 2) / Math.PI)];
+    return [p[0], p[1], p[2], 0, along + Math.PI * Math.round((p[0] - Math.PI / 2 - along) / Math.PI)];
   }
   /** Tool level, pointing along n (into a machine), grip point at g. */
   function facePose(g: THREE.Vector3, n: THREE.Vector3): Pose {
@@ -531,10 +541,10 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   const _v = new THREE.Vector3();
   const seatPose = (s: Slot) => facePose(s.g, s.n);
   const approachPose = (s: Slot) => facePose(_v.copy(s.g).addScaledVector(s.n, -APPROACH), s.n);
-  const PICK_Y = IN.top + MOD.t / 2 + 0.001, PLACE_Y = OUT.top + MOD.t / 2 + 0.003, NOK_Y = NOKC.top + MOD.t / 2 + 0.003, NOK_X = (NOKC.xIn + NOKC.hatch) / 2;
-  const pickPose = downPose(IN.x, PICK_Y, IN.pick), pickAbove = downPose(IN.x, PICK_Y + 0.12, IN.pick);
+  const PICK_Y = IN.top + MOD.t / 2 + 0.001, PLACE_Y = OUT.top + MOD.t / 2 + 0.003, NOK_Y = NOKB.top + MOD.t / 2 + 0.006;
+  const pickPose = downPose(IN.pick, PICK_Y, IN.z, Math.PI / 2), pickAbove = downPose(IN.pick, PICK_Y + 0.12, IN.z, Math.PI / 2);
   const placePose = downPose(OUT.place, PLACE_Y, OUT.z), placeAbove = downPose(OUT.place, PLACE_Y + 0.12, OUT.z);
-  const nokPose = downPose(NOK_X, NOK_Y, NOKC.z), nokAbove = downPose(NOK_X, NOK_Y + 0.12, NOKC.z);
+  const nokPose = downPose(NOKB.x, NOK_Y, NOK_Z), nokAbove = downPose(NOKB.x, NOK_Y + 0.12, NOK_Z);
   const idle: Pose = [-Math.PI / 2, TUCK, SAFE - shoulder(), 0, -Math.PI];
   upgradeArm(scene, arm, idle, ROBOT.model);
   const q0 = arm.ur!.q.slice();
@@ -572,13 +582,13 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   let stats = newStats();
   let seq = 0, arrivalT = 0;
   let trace: TraceRow[] = [];
-  const makeUnit = (): Unit => ({ obj: makeModule(), sn: serial(seq++), defect: newUnit(rng, params).defect, attempts: [], laser: false, csl: false, z: IN.z0 + 0.12 });
+  const makeUnit = (): Unit => ({ obj: makeModule(), sn: serial(seq++), defect: newUnit(rng, params).defect, attempts: [], laser: false, csl: false, z: IN.x0 + 0.12 });
 
   // ---------- robot moves ----------
   /**
    * Pose with the base turn kept inside one fixed turn (BASE_CUT − 2π, BASE_CUT]: the cycle goes all around the robot
    * (infeed, AFT, Laser, CSL, packing), so a "shortest turn" would wind the base up turn after turn. The cut is to the
-   * north (between the AFT and the NOK drawer), where there is nothing to serve; the robot turns back the other way.
+   * north-west (the door side), where there is nothing to serve; the robot turns back the other way.
    */
   const near = (p: Pose): (() => Pose) => () => {
     const q = p.slice();
@@ -647,7 +657,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
     { fn: () => {
       const u = held!;
       scene.attach(u.obj);
-      u.obj.position.set(NOK_X, NOK_Y, NOKC.z);
+      u.obj.position.set(NOKB.x, NOK_Y, NOK_Z);
       held = null; dropping.push({ obj: u.obj, u: 0 });
       finish(u, 'NOK');
     } },
@@ -842,7 +852,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   function step(dt: number) {
     stats.t += dt;
     // infeed (from FA02): keep the belt fed
-    const roomAtStart = !units.some(u => u.z < IN.z0 + 0.3);
+    const roomAtStart = !units.some(u => u.z < IN.x0 + 0.3);
     arrivalT -= dt;
     if (units.length < 3 && roomAtStart && arrivalT <= 0) { units.push(makeUnit()); arrivalT = 1; }
     const sorted = units.slice().sort((a, b) => b.z - a.z);
@@ -852,7 +862,8 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
       const nz = Math.min(limit, u.z + IN.speed * dt);
       if (nz > u.z + 1e-6) moving = true;
       u.z = Math.max(u.z, nz);
-      u.obj.position.set(IN.x, IN.top + MOD.t / 2, u.z);
+      u.obj.position.set(u.z, IN.top + MOD.t / 2, IN.z);
+      u.obj.rotation.set(0, Math.PI / 2, 0); // across the belt
     });
     inTex.offset.x = (inTex.offset.x - (moving ? IN.speed : 0) * dt / 0.25) % 1;
     // outfeed to packing (the packing operator takes the modules at the end)
