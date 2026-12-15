@@ -94,7 +94,7 @@ test('the Harman card opens its two proposals', async ({ page }) => {
   await page.goto('/');
   await page.locator('a.client-card', { hasText: 'Harman' }).click();
   await expect(page).toHaveURL(/\?cliente=harman$/);
-  await expect(page.locator('article.card h2')).toHaveText(['Run-in + AFT', 'WCM · AFT, Laser e CSL']);
+  await expect(page.locator('article.card h2')).toHaveText(['Harman AFT DUO', 'Harman WCM Expert']);
   await expect(page.locator('article.card a[href*="projetos/harman-runin-aft"]').first()).toBeVisible();
   await expect(page.locator('article.card a[href*="projetos/harman-wcm"]').first()).toBeVisible();
 });

@@ -2,7 +2,7 @@
 // hands the modules to the manual packing. Layout from HARMAN's drawing.
 //
 // No shadows and nothing blinking on this page (user preference). The NR-12 cage can be hidden ("Gaiola").
-// URL options: ?robo=ur10e|ur20|kuka picks the robot (UR10e by default); ?bench=20 runs 20 simulated minutes at once (default parameters) and publishes window.__wcmBench
+// URL options: ?robo=ur10e|ur20|kuka picks the robot (KUKA by default); ?bench=20 runs 20 simulated minutes at once (default parameters) and publishes window.__wcmBench
 // (skips the original robot meshes and the HDRI).
 import { pct } from '../../sim/kpi';
 import type { LabelDef } from '../../sim/labels';
@@ -25,7 +25,8 @@ const benchMin = page.num('bench');
 const room = buildRoom(stage.scene, { w: 11.8, d: 6.4, x: -2.45, z: 0.3, band: 0x006397, name: 'FA-03 · WCM', font: FONT });
 const M = createMaterials();
 const roboParam = new URLSearchParams(location.search).get('robo');
-const robotId = isRobotId(roboParam) ? roboParam : 'ur10e';
+const DEFAULT_ROBOT = 'kuka'; // KUKA by default; ?robo=ur10e or ?robo=ur20 for the cobots
+const robotId = isRobotId(roboParam) ? roboParam : DEFAULT_ROBOT;
 const robot = ROBOTS[robotId];
 // study only: ?tuck= ?ped= ?safe= ?dip= override the robot's travel settings
 const tune = Object.fromEntries((['tuck', 'ped', 'safe', 'dip'] as const).map(k => [k, page.num(k)]).filter(([, x]) => (x as number) > 0));
@@ -64,7 +65,7 @@ const roboSel = $<HTMLSelectElement>('p-robo');
 roboSel.value = robotId;
 roboSel.onchange = () => {
   const u = new URL(location.href);
-  if (roboSel.value === 'ur10e') u.searchParams.delete('robo'); else u.searchParams.set('robo', roboSel.value);
+  if (roboSel.value === DEFAULT_ROBOT) u.searchParams.delete('robo'); else u.searchParams.set('robo', roboSel.value);
   location.assign(u.toString());
 };
 if (robotId !== 'ur10e') {

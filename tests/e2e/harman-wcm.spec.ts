@@ -5,8 +5,9 @@ import { expect, test } from '@playwright/test';
 // them real defects, provisional). The fixed robot must reach every point (IK error under 1 cm) and never touch anything:
 // the collision check (src/sim/robots/collision.ts) must report a positive clearance during the whole run.
 // Since 15/12/2026 the robot also opens each AFT lid, closes it and presses start, and puts the module across the outfeed (84 → 78 per hour).
+// Since 15/12/2026 the default robot is the KUKA KR 10 R1440-2 (faster than the UR10e: 78 → 84 per hour).
 // When the cell logic or its defaults change on purpose, re-measure and update in the same commit.
-const REFERENCE = { minutes: 60, ok: 78, nok: 1 };
+const REFERENCE = { minutes: 60, ok: 84, nok: 1 };
 
 type Stats = { ok: number; nok: number; retests: number; recovered: number; realNok: number; falseNok: number; robotT: number; t: number; minClear: number; minClearAt: string; maxIkErr: number };
 type Cell = {
@@ -89,5 +90,29 @@ test.describe('HARMAN WCM', () => {
     expect({ minutes: r!.minutes, ok: r!.ok, nok: r!.nok }).toEqual(REFERENCE);
     expect(r!.maxIkErr).toBeLessThan(0.01);
     expect(r!.minClear, `o robô encostou em: ${r!.minClearAt}`).toBeGreaterThan(0);
+  });
+
+  // Each robot keeps every joint inside its data-sheet range (UR10e/UR20 ±360°; KUKA KR 10 A1 ±170°, A6 ±350°…).
+  for (const robo of ['ur10e', 'ur20', 'kuka']) test(`${robo}: joints stay inside the data-sheet limits`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto(`/projetos/harman-wcm/?robo=${robo}`);
+    const r = await page.evaluate(() => {
+      const c = (window as unknown as { __wcm: { cell: { params: Record<string, number>; reset: () => void; step: (dt: number) => void; arm: { ur: { q: number[] } }; limits: [number, number][]; stats: { ok: number; nok: number; maxIkErr: number; minClear: number; minClearAt: string } } } }).__wcm.cell;
+      Object.assign(c.params, { firstFail: 0.3 }); c.reset();
+      const lo = c.limits.map(() => Infinity), hi = c.limits.map(() => -Infinity);
+      for (let i = 0; i < 30 * 1200; i++) {
+        c.step(1 / 30);
+        c.arm.ur.q.forEach((x, j) => { const d = x * 180 / Math.PI; lo[j] = Math.min(lo[j], d); hi[j] = Math.max(hi[j], d); });
+      }
+      return { lo, hi, limits: c.limits, s: { ...c.stats } };
+    });
+    console.log(`${robo}: ` + r.lo.map((l, j) => `J${j + 1} ${Math.round(l)}…${Math.round(r.hi[j])}°`).join(', '));
+    r.limits.forEach(([min, max], j) => {
+      expect(r.lo[j], `J${j + 1} abaixo de ${min}°`).toBeGreaterThan(min);
+      expect(r.hi[j], `J${j + 1} acima de ${max}°`).toBeLessThan(max);
+    });
+    expect(r.s.ok + r.s.nok).toBeGreaterThan(10);
+    expect(r.s.maxIkErr).toBeLessThan(0.01);
+    expect(r.s.minClear, `o robô encostou em: ${r.s.minClearAt}`).toBeGreaterThan(0);
   });
 });

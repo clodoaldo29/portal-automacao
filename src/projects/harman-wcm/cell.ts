@@ -42,13 +42,16 @@ export const dwg = (x: number, y: number): [number, number] => [x - RX, -(y - RY
  * of the moves, from the joint speeds in the data sheets: UR10e 120/120/180 °/s on the main axes, UR20 120/120/150,
  * KUKA KR 10 R1440-2 220/210/270 (≈ 1.8 × the UR10e). PROVISIONAL: real cycle times depend on the programmed speeds
  * and accelerations.
+ * Joint limits (`limits`, degrees, from the data sheets): `baseYaw` turns the base on its pedestal so the base turn of the
+ * cycle sits in the middle of A1's range; `flip` mounts the gripper turned 180° on the flange (KUKA A6: ±350°).
  */
 export const ROBOTS = {
-  ur10e: { label: 'UR10e', model: UR10E, ped: 0.9, pedW: 0.36, move: 0.75, tuck: 0.38, safe: 1.3, dip: 0, iters: 10 },
-  ur20: { label: 'UR20', model: UR20, ped: 0.85, pedW: 0.36, move: 0.8, tuck: 0.5, safe: 1.3, dip: 0, iters: 10 },
-  kuka: { label: 'KUKA KR 10 R1440-2', model: KR10_R1440, ped: 0.45, pedW: 0.42, move: 0.42, tuck: 0.4, safe: 1.3, dip: 0.35, iters: 45 },
+  ur10e: { label: 'UR10e', model: UR10E, ped: 0.9, pedW: 0.36, move: 0.75, tuck: 0.38, safe: 1.3, dip: 0, iters: 10, baseYaw: 0, flip: false, limits: [[-360, 360], [-360, 360], [-360, 360], [-360, 360], [-360, 360], [-360, 360]] },
+  ur20: { label: 'UR20', model: UR20, ped: 0.85, pedW: 0.36, move: 0.8, tuck: 0.5, safe: 1.3, dip: 0, iters: 10, baseYaw: 0, flip: false, limits: [[-360, 360], [-360, 360], [-360, 360], [-360, 360], [-360, 360], [-360, 360]] },
+  kuka: { label: 'KUKA KR 10 R1440-2', model: KR10_R1440, ped: 0.45, pedW: 0.42, move: 0.42, tuck: 0.4, safe: 1.3, dip: 0.35, iters: 45, baseYaw: 171, flip: true,
+    limits: [[-170, 170], [-185, 65], [-137, 163], [-185, 185], [-120, 120], [-350, 350]] },
 } satisfies Record<string, RobotSpec>;
-interface RobotSpec { label: string; model: URModel; ped: number; pedW: number; move: number; tuck: number; safe: number; dip: number; iters: number }
+interface RobotSpec { label: string; model: URModel; ped: number; pedW: number; move: number; tuck: number; safe: number; dip: number; iters: number; baseYaw: number; flip: boolean; limits: [number, number][] }
 export type RobotId = keyof typeof ROBOTS;
 export const isRobotId = (s: string | null): s is RobotId => !!s && s in ROBOTS;
 /** WCM module (wireless charging module): length, width, thickness. PROVISIONAL (from the video). */
@@ -702,8 +705,25 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   const pickPose = downPose(IN.pick, PICK_Y, IN.z, Math.PI / 2), pickAbove = downPose(IN.pick, PICK_Y + 0.12, IN.z, Math.PI / 2);
   const placePose = downPose(OUT.place, PLACE_Y, OUT.z, Math.PI / 2), placeAbove = downPose(OUT.place, PLACE_Y + 0.12, OUT.z, Math.PI / 2); // across the belt, as on the infeed
   const nokPose = downPose(NOKB.x, NOK_Y, NOK_Z), nokAbove = downPose(NOKB.x, NOK_Y + 0.12, NOK_Z);
+  /** Gripper pose → pose the flange is driven to (with `flip`: R_y(yaw)·R_x(tilt)·R_y(π) = R_y(yaw + π)·R_x(−tilt)). */
+  const flangePose = (p: Pose): Pose => ROBOT.flip ? [p[0], p[1], p[2], -(p[3] ?? 0), (p[4] ?? 0) + Math.PI] : p;
   const idle: Pose = [-Math.PI / 2, TUCK, SAFE - shoulder(), 0, -Math.PI];
   upgradeArm(scene, arm, idle, ROBOT.model);
+  if (ROBOT.baseYaw || ROBOT.flip) {
+    const ur = arm.ur!, yaw = ROBOT.baseYaw * Math.PI / 180;
+    ur.root.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), yaw); // base turned on the pedestal; A1 turns back by as much
+    ur.root.updateMatrixWorld(true);
+    ur.rootM.copy(ur.root.matrixWorld);
+    ur.q[0] -= yaw;
+    if (ROBOT.flip) { // gripper turned 180° about its own axis on the flange: the flange target turns with it
+      const adapter = arm.mount.parent!, flip = new THREE.Object3D();
+      flip.rotation.y = Math.PI;
+      adapter.add(flip);
+      flip.add(arm.mount);
+      ur.q[5] -= Math.PI; // the flange turns back by as much about A6
+    }
+    urTrack(arm, flangePose(idle), 250);
+  }
   const q0 = arm.ur!.q.slice();
 
   // ---------- modules ----------
@@ -1173,7 +1193,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
     if (busy) stats.robotT += dt;
     runSeq(actor, dt);
     solve(arm, actor.pose);
-    const err = urTrack(arm, actor.pose, IK_ITERS ?? ROBOT.iters);
+    const err = urTrack(arm, flangePose(actor.pose), IK_ITERS ?? ROBOT.iters);
     if (stats.t > 3 && busy) stats.maxIkErr = Math.max(stats.maxIkErr, err);
     fingers.forEach((f, i) => { const to = (i ? 1 : -1) * fingerTarget; f.position.x += (to - f.position.x) * Math.min(1, dt * 14); });
     if ((checkT += dt) >= 1 / 15) { checkT = 0; checkClearance(); }
@@ -1206,6 +1226,8 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, ro
   drawHmi();
   return {
     params, arm, step, reset, actor, slots, aftSlots,
+    /** Joint limits of the chosen robot (degrees, data sheet). */
+    limits: ROBOT.limits,
     get stats() { return stats; },
     get trace() { return trace; },
     resetStats() { stats = newStats(); },
