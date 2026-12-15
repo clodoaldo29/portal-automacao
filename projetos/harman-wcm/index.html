@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>HARMAN WCM · AFT, Laser e CSL com robô</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/src/sim/ui/sim.css">
+<link rel="stylesheet" href="/src/projects/memory-flow/style.css">
+<link rel="stylesheet" href="/src/projects/harman-wcm/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="bar">
+    <a class="plaque" href="/" title="Voltar aos projetos">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="5" height="14" rx="1"/><rect x="17" y="5" width="5" height="14" rx="1"/><rect x="8" y="2" width="8" height="5" rx="1"/><circle cx="12" cy="14" r="3"/></svg>
+      <h1>WCM · AFT A CSL</h1>
+      <p>Robô do AFT à<br>embalagem · FA-03</p>
+    </a>
+    <div class="dock" role="toolbar" aria-label="Controles da cena">
+      <div class="group" aria-label="Câmera">
+        <button id="v-celula" aria-pressed="true" title="Vista geral do posto FA-03">Célula</button>
+        <button id="v-aft" aria-pressed="false" title="Rack AFT com as 4 caixas, visto de dentro da célula">AFT</button>
+        <button id="v-laser" aria-pressed="false" title="Laser Mark e CSL, vistos de dentro da célula">Laser/CSL</button>
+        <button id="v-entrada" aria-pressed="false" title="Entrada vinda do FA02, saída para a embalagem e gaveta NOK">Entrada</button>
+        <button id="v-cima" aria-pressed="false" title="Vista superior">De cima</button>
+        <button id="v-tour" aria-pressed="false" title="Passeio automático pela cena">Tour</button>
+      </div>
+      <div class="group" aria-label="Produção">
+        <button id="b-play" aria-pressed="false">Pausar</button>
+        <button id="b-speed" aria-pressed="false">1×</button>
+      </div>
+      <div class="group" aria-label="Exibição">
+        <button id="b-cage" aria-pressed="true" title="Mostra ou oculta a gaiola de proteção NR-12">Gaiola</button>
+        <button id="b-labels" aria-pressed="false">Etiquetas</button>
+        <button id="b-kpi" aria-pressed="true">Painel</button>
+        <button id="b-shot" aria-pressed="false">Gerar PNG</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="stage">
+    <div class="modal" id="modal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shot-title">
+        <div class="row">
+          <p id="shot-title" class="shot-title">Imagem em alta resolução</p>
+          <button id="b-close">Fechar</button>
+        </div>
+        <form class="shot-opts" id="shot-form">
+          <label for="shot-res">Resolução
+            <select id="shot-res">
+              <option value="1920">Full HD · 1920 px</option>
+              <option value="2560">QHD · 2560 px</option>
+              <option value="3840" selected>4K · 3840 px</option>
+              <option value="5760">6K · 5760 px</option>
+            </select>
+          </label>
+          <label for="shot-aspect">Formato
+            <select id="shot-aspect">
+              <option value="view">Igual à tela</option>
+              <option value="1.7778">16:9</option>
+              <option value="1.3333">4:3</option>
+              <option value="1">Quadrado</option>
+            </select>
+          </label>
+          <label class="chk" for="shot-labels"><input type="checkbox" id="shot-labels" checked> Etiquetas</label>
+          <button type="submit" id="shot-go">Gerar imagem</button>
+        </form>
+        <div class="shot-frame"><img id="shot" alt="Imagem renderizada da célula WCM"></div>
+        <div class="row">
+          <p id="shot-info" class="shot-info" role="status"></p>
+          <a id="shot-dl" class="shot-dl" hidden>Baixar PNG</a>
+        </div>
+        <p id="shot-help" class="shot-help">Para salvar: clique com o botão direito na imagem e escolha “Salvar imagem como”. No celular, toque e segure.</p>
+      </div>
+    </div>
+  </div>
+
+  <aside class="kpi open" id="kpi" aria-label="Indicadores e parâmetros da célula WCM">
+    <div class="tabs" role="tablist">
+      <button id="tab-kpi" role="tab" aria-selected="true" aria-controls="pane-kpi">Indicadores</button>
+      <button id="tab-par" role="tab" aria-selected="false" aria-controls="pane-par">Parâmetros</button>
+    </div>
+
+    <section id="pane-kpi" role="tabpanel" aria-labelledby="tab-kpi">
+      <header><span>Célula</span><span class="live">ao vivo</span></header>
+      <div class="grid">
+        <div><b id="k-uph">—</b><span>Módulos por hora</span></div>
+        <div><b id="k-cycle">—</b><span>Ciclo por módulo</span></div>
+        <div><b id="k-ok">0</b><span>Para a embalagem (OK)</span></div>
+        <div><b id="k-nok">0</b><span>Segregados (NOK)</span></div>
+      </div>
+
+      <h3>Capacidade por etapa</h3>
+      <table class="cells">
+        <thead><tr><th scope="col">Etapa</th><th scope="col">Capacidade</th><th scope="col">Ocupação</th></tr></thead>
+        <tbody id="cap-rows"></tbody>
+      </table>
+      <p class="note" id="cap-note"></p>
+
+      <h3>Hoje × com a célula</h3>
+      <table class="cells">
+        <thead><tr><th scope="col"></th><th scope="col">Hoje (manual)</th><th scope="col">Com o robô</th></tr></thead>
+        <tbody>
+          <tr><td>Vazão do OP4 ao OP7</td><td id="t-uph-today">92/h</td><td id="t-uph-cell">—</td></tr>
+          <tr><td>Operadores no OP4–OP7</td><td id="t-ops-today">2</td><td id="t-ops-cell">⅓ (embalagem)</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Hoje, pelo balanceamento da HARMAN: 1 operador no AFT (gargalo, 102/h, 92/h com 90% de eficiência) e 1 dividido entre Laser, CSL e embalagem. Com a célula, o robô carrega o AFT, o Laser e o CSL; a embalagem continua manual.</p>
+
+      <h3>Reteste AFT</h3>
+      <div class="grid small">
+        <div><b id="k-first">—</b><span>Falha na 1ª tentativa</span></div>
+        <div><b id="k-retest">0</b><span>Retestes em outra caixa</span></div>
+        <div><b id="k-recov">0</b><span>Aprovados no reteste</span></div>
+        <div><b id="k-false">0</b><span>NOK por falha de contato (falso NOK)</span></div>
+      </div>
+
+      <h3>Rastreabilidade por serial</h3>
+      <table class="cells trace">
+        <thead><tr><th scope="col">Serial</th><th scope="col">AFT 1ª</th><th scope="col">AFT 2ª</th><th scope="col">Laser</th><th scope="col">CSL</th><th scope="col">Destino</th></tr></thead>
+        <tbody id="trace-rows"></tbody>
+      </table>
+    </section>
+
+    <section id="pane-par" role="tabpanel" aria-labelledby="tab-par" hidden>
+      <form id="params" class="params">
+        <p class="warn">Tempos do balanceamento da HARMAN (OP4 a OP7). Taxas de falha, medidas do módulo e das máquinas são provisórias.</p>
+        <fieldset>
+          <legend>Tempos de máquina (s)</legend>
+          <div class="two">
+            <label>AFT, por caixa<input id="p-aft" type="number" min="5" max="900" step="1" inputmode="numeric"></label>
+            <label>Laser Mark + etiqueta<input id="p-laser" type="number" min="1" max="300" step="0.5" inputmode="decimal"></label>
+          </div>
+          <label>CSL<input id="p-csl" type="number" min="1" max="300" step="0.5" inputmode="decimal"></label>
+        </fieldset>
+        <fieldset>
+          <legend>AFT</legend>
+          <div class="two">
+            <label>Falha na 1ª tentativa (%)<input id="p-fail" type="number" min="0" max="50" step="0.5" inputmode="decimal"></label>
+            <label>Das falhas, defeito real (%)<input id="p-real" type="number" min="0" max="100" step="1" inputmode="numeric"></label>
+          </div>
+          <p class="hint">Na 1ª falha o módulo é retestado em outra caixa; na 2ª vai para a gaveta NOK.</p>
+        </fieldset>
+        <div class="actions">
+          <button type="submit" id="p-apply">Aplicar e reiniciar a célula</button>
+          <span id="p-status" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <footer>Arraste para girar · role para zoom · botão direito move<br><br>
+      Posto FA-03 WCM da HARMAN Brazil Automotive, no layout da HARMAN: um robô fixo no ponto indicado carrega as 4 caixas do AFT, o Laser Mark e o CSL e entrega na embalagem manual. Na primeira falha do AFT, o módulo é retestado em outra caixa; os NOK caem numa gaveta trancada, aberta só por fora da gaiola. O Kanban 4 sai e o rack AFT desce 48 cm, para o lugar dele, para ficar no alcance do robô. Gaiola fechada conforme a NR-12, a validar na apreciação de riscos. Cobot UR10e com a cinemática do ROS-Industrial universal_robot e modelos 3D originais (<a href="/licencas/LICENSE-UR10e.txt">licença BSD</a>). Estudo conceitual. <a href="/">Portal</a></footer>
+  </aside>
+</div>
+<script type="module" src="/src/projects/harman-wcm/main.ts"></script>
+</body>
+</html>

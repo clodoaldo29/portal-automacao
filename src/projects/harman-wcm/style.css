@@ -1,0 +1,7 @@
+/* HARMAN WCM: the serial trace table in the panel (linked after sim.css, never inline). */
+.cells.trace td { font-size: 13px; padding: 4px 0; }
+.cells.trace td:first-child { font-weight: 500; }
+.cells.trace .pass { color: #86efac; }
+.cells.trace .fail { color: #fca5a5; }
+.cells.trace .ok { color: #4ade80; font-weight: 700; }
+.cells.trace .nok { color: #f87171; font-weight: 700; }

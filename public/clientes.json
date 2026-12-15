@@ -29,6 +29,6 @@
     "initials": "HA",
     "color": "#006397",
     "logo": "clientes/harman.svg",
-    "description": "Eletrônica automotiva: Run-in e teste funcional AFT automatizados, com reteste e rastreabilidade por serial."
+    "description": "Eletrônica automotiva: teste (Run-in, AFT) e fim de linha do WCM com robô, reteste e rastreabilidade por serial."
   }
 ]

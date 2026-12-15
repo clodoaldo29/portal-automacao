@@ -29,6 +29,7 @@ const pages = {
   'smart-pack': 'projetos/smart-pack/index.html',
   'grid-eparts': 'projetos/grid-eparts/index.html',
   'harman-runin-aft': 'projetos/harman-runin-aft/index.html',
+  'harman-wcm': 'projetos/harman-wcm/index.html',
 };
 
 export default defineConfig({

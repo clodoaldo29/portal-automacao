@@ -177,5 +177,17 @@
     "cover": "capas/harman-runin-aft.png",
     "url": "projetos/harman-runin-aft/",
     "updatedAt": "2026-12-14"
+  },
+  {
+    "id": "harman-wcm",
+    "client": "Harman",
+    "name": "WCM · AFT, Laser e CSL",
+    "status": "estudo",
+    "description": "Célula robotizada do posto FA-03 WCM, no layout da HARMAN: um robô fixo carrega as 4 caixas do AFT, o Laser Mark com etiqueta e o CSL, e entrega os módulos à embalagem manual, dentro de uma gaiola NR-12 com porta com trava e bloqueio, emergências e rearme (a gaiola pode ser ocultada). Na primeira falha do AFT, o módulo é retestado em outra caixa; reprovados caem numa gaveta NOK trancada. O Laser usa mesa giratória de dois berços, como no posto atual. Compara a vazão e os operadores de hoje com os da célula e registra cada etapa por serial. Tempos do balanceamento da HARMAN; taxas de falha provisórias.",
+    "metrics": { "uph": "≈ 84 módulos/h", "robots": "1× UR10e fixo (cobot)", "models": "Módulo WCM", "stations": "AFT (4) + Laser + CSL" },
+    "metricLabels": { "uph": "Vazão (estimada)", "robots": "Robô", "models": "Produto", "stations": "Máquinas" },
+    "cover": "capas/harman-wcm.png",
+    "url": "projetos/harman-wcm/",
+    "updatedAt": "2026-12-14"
   }
 ]
