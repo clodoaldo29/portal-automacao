@@ -16,6 +16,9 @@ export const UR_TOOL = urM(0, 0, 0, 0, -Math.PI / 2, -Math.PI / 2).multiply(urM(
 /** Cylinder part of a link, in the link frame: [colour key, axis, radius, from, to, centre-a, centre-b].
  *  centre-a/b are the two coordinates across the axis (x,y for 'z'; y,z for 'x'; x,z for 'y'). */
 export type URPart = ['J' | 'L' | 'B' | 'K', 'x' | 'y' | 'z', number, number, number, number, number];
+/** Box part of a link, in the link frame: [link 0–6, colour key, size x, y, z, centre x, y, z] (drawn only: the
+ *  clearance check uses the cylinder parts and the joint frames). */
+export type URBox = [number, URPart[0], number, number, number, number, number, number];
 
 export interface URModel {
   name: string;
@@ -27,6 +30,16 @@ export interface URModel {
   S: number;
   /** Colours by part key, when not the UR ones (J housings, L link tubes, B caps, K rings). */
   colors?: Partial<Record<URPart[0], number>>;
+  /** Capsule radius of each segment between joint frames (base → … → tool flange) for the clearance check; the
+   *  UR10e ones when absent. */
+  radii?: number[];
+  /** Start configurations tried when the arm is placed (the first IK solve); the UR elbow-up set when absent. */
+  seeds?: number[][];
+  /** Extra box-shaped parts (industrial housings). */
+  boxes?: URBox[];
+  /** Spherical wrist (industrial arms): flange → wrist centre distance. A1 is then set to face the wrist centre before
+   *  each solve, as on the real robot, so the arm never reaches over its own back. */
+  wristCentre?: number;
 }
 
 export const UR10E: URModel = {
@@ -78,6 +91,88 @@ export const UR30: URModel = {
       ['K', 'y', 0.058, 0.074, 0.088, 0, 0]], // wrist 2
     [['L', 'z', 0.058, -0.064, 0, 0, 0], ['K', 'z', 0.042, -0.068, -0.064, 0, 0]], // wrist 3 / tool flange
   ],
+};
+
+/**
+ * UR20 (20 kg payload, 1.75 m reach): config/ur20/default_kinematics.yaml (d1 236.3, a2 862, a3 728.7, d4 201, d5 159.3,
+ * d6 154.3 mm). Housings drawn from the UR30 ones (same joint sizes), with the longer tubes.
+ */
+export const UR20: URModel = {
+  name: 'UR20',
+  S: 1,
+  radii: [0.125, 0.11, 0.1, 0.085, 0.07, 0.065],
+  O: [
+    urM(0, 0, 0.2363, 0, 0, 0), urM(0, 0, 0, Math.PI / 2, 0, 0), urM(-0.862, 0, 0, 0, 0, 0),
+    urM(-0.7287, 0, 0.201, 0, 0, 0), urM(0, -0.1593, 0, Math.PI / 2, 0, 0), urM(0, 0.1543, 0, Math.PI / 2, Math.PI, Math.PI),
+  ],
+  parts: [
+    [['J', 'z', 0.1225, 0, 0.11, 0, 0], ['K', 'z', 0.098, 0.11, 0.128, 0, 0]], // base
+    [['J', 'z', 0.098, -0.108, 0.04, 0, 0], ['J', 'y', 0.098, -0.14, 0.098, 0, 0], ['B', 'z', 0.1, 0.038, 0.122, 0, 0],
+      ['K', 'y', 0.098, -0.155, -0.14, 0, 0]], // shoulder
+    [['J', 'z', 0.098, 0.155, 0.298, 0, 0], ['B', 'z', 0.1, 0.296, 0.38, 0, 0], ['K', 'x', 0.09, -0.12, -0.104, 0, 0.26],
+      ['L', 'x', 0.09, -0.767, -0.12, 0, 0.26], ['K', 'x', 0.075, -0.781, -0.767, 0, 0.26],
+      ['J', 'z', 0.075, 0.155, 0.27, -0.862, 0], ['B', 'z', 0.077, 0.268, 0.35, -0.862, 0]], // upper arm
+    [['J', 'z', 0.075, -0.02, 0.155, 0, 0], ['K', 'x', 0.07, -0.098, -0.082, 0, 0.043],
+      ['L', 'x', 0.07, -0.664, -0.098, 0, 0.043], ['K', 'x', 0.058, -0.677, -0.664, 0, 0.043],
+      ['J', 'z', 0.062, 0.035, 0.113, -0.7287, 0], ['B', 'z', 0.064, -0.023, 0.035, -0.7287, 0], ['K', 'z', 0.058, 0.113, 0.126, -0.7287, 0]], // forearm
+    [['J', 'y', 0.058, -0.073, 0.013, 0, 0], ['J', 'z', 0.058, -0.088, 0, 0, 0], ['B', 'y', 0.06, 0.013, 0.075, 0, 0],
+      ['K', 'y', 0.058, -0.087, -0.073, 0, 0]], // wrist 1
+    [['J', 'y', 0.058, -0.013, 0.074, 0, 0], ['J', 'z', 0.058, -0.069, 0, 0, 0], ['B', 'y', 0.06, -0.074, -0.013, 0, 0],
+      ['K', 'y', 0.058, 0.074, 0.088, 0, 0]], // wrist 2
+    [['L', 'z', 0.058, -0.064, 0, 0, 0], ['K', 'z', 0.042, -0.068, -0.064, 0, 0]], // wrist 3 / tool flange
+  ],
+};
+
+/**
+ * KUKA KR 10 R1440-2 (KR CYBERTECH nano) link lengths, metres, from RoboDK's model of the robot (library file
+ * KUKA-KR-10-R1440-2.robot, its DH table): A2 425 mm above the mounting face and 170 mm out from A1, upper arm 610,
+ * elbow offset 20, forearm 660 (A3 → wrist centre), wrist centre → flange 100. 170 + 610 + 660 = the 1440 mm reach.
+ * Axis limits (same file): A1 ±170°, A2 −185…+65°, A3 −137…+163°, A4 ±185°, A5 ±120°, A6 ±350°.
+ * Checked against KUKA's data sheet (0000-355-816 V5.1): the same 610 / 20 / 660 / 100 mm and limits; footprint
+ * 333.5 × 307 mm; speeds A1 220, A2 210, A3 270, A4 381, A5 311, A6 472 °/s.
+ */
+const KR = { base: 0.2, d1: 0.425, a1: 0.17, a2: 0.61, a3: 0.02, d4: 0.66, d6: 0.1 };
+/**
+ * KUKA KR 10 R1440-2 (industrial, 10 kg, 1.44 m; KR CYBERTECH nano, successor of the KR 10 R1420). The shape follows
+ * KUKA's pictures, simplified: black square base, orange turning column with the A2 gearbox and its motor on the side,
+ * a flat link arm mounted beside the column, the A3 housing with the wrist motors behind it, the forearm narrowing to
+ * the in-line wrist. Same frame chain as the UR arms (each joint turns about its own z), so the same solver drives it;
+ * zero pose: link arm up, arm level, tool straight along the arm. The real shapes are KUKA's CAD (not published here).
+ */
+export const KR10_R1440: URModel = {
+  name: 'KUKA KR 10 R1440-2',
+  S: 1,
+  colors: { J: 0xd84a00, L: 0xd84a00, B: 0x1e2024, K: 0x111214 }, // KUKA orange (darker than the swatch: the scene's tone mapping lightens it)
+  // segments along the joint frames; the link arm runs 11 cm beside its line, the A3 housing is wide
+  radii: [0.18, 0.17, 0.18, 0.14, 0.085, 0.06],
+  O: [
+    urM(0, 0, KR.base, 0, 0, 0), // A1 (vertical), at the top of the fixed base
+    urM(KR.a1, 0, KR.d1 - KR.base, Math.PI / 2, 0, 0), // A2 (level); in its frame +y is up, −z is the link-arm side
+    urM(0, KR.a2, 0, 0, 0, 0), // A3, parallel to A2
+    urM(0, KR.a3, 0, 0, Math.PI / 2, 0), // A4 along the arm
+    urM(0, 0, KR.d4, 0, Math.PI / 2, 0), // A5 at the wrist centre, parallel to A3 at A4 = 0
+    urM(-KR.d6, 0, 0, 0, -Math.PI / 2, 0), // A6 at the flange, along the arm at A5 = 0
+  ],
+  parts: [
+    [['B', 'z', 0.15, KR.base - 0.02, KR.base, 0, 0]], // base top ring (the base itself is a box)
+    [['J', 'z', 0.165, 0, 0.07, 0, 0], ['J', 'y', 0.13, -0.13, 0.05, KR.a1, KR.d1 - KR.base], ['B', 'y', 0.075, -0.26, -0.13, KR.a1, KR.d1 - KR.base],
+      ['B', 'z', 0.055, 0.07, 0.24, -0.13, -0.08]], // turntable, A2 gearbox, A2 motor, A1 motor
+    [['J', 'z', 0.1, -0.16, -0.06, 0, 0], ['J', 'z', 0.085, -0.16, -0.06, 0, KR.a2]], // link arm ends (the plate is a box)
+    [['J', 'z', 0.1, -0.08, 0.1, 0, 0], ['B', 'x', 0.065, -0.28, -0.2, KR.a3, 0]], // A3 joint, wrist motors behind it
+    [['J', 'z', 0.07, 0.1, 0.42, 0, 0], ['J', 'z', 0.056, 0.42, 0.6, 0, 0]], // arm, narrowing to the wrist
+    [['J', 'z', 0.05, -0.05, 0.05, 0, 0], ['J', 'x', 0.045, -0.075, 0, 0, 0]], // in-line wrist (A5) and its nose
+    [['B', 'z', 0.042, -0.025, -0.01, 0, 0], ['K', 'z', 0.0315, -0.01, 0, 0, 0]], // A6 and the tool flange (Ø63)
+  ],
+  boxes: [
+    [0, 'B', 0.3335, 0.307, KR.base - 0.02, 0, 0, (KR.base - 0.02) / 2], // base, 333.5 × 307 mm footprint
+    [1, 'J', 0.33, 0.25, 0.17, 0.03, 0, 0.1], // turning column
+    [2, 'J', 0.14, KR.a2, 0.08, 0, KR.a2 / 2, -0.11], // link arm plate, beside the column
+    [3, 'J', 0.3, 0.16, 0.17, -0.06, KR.a3 + 0.01, 0], // A3 housing
+    [4, 'J', 0.024, 0.1, 0.13, 0.064, 0, KR.d4 - 0.01], [4, 'J', 0.024, 0.1, 0.13, -0.064, 0, KR.d4 - 0.01], // wrist fork
+  ],
+  // A1 four ways × link arm back/forward × wrist bent either way
+  seeds: [0, Math.PI / 2, Math.PI, -Math.PI / 2].flatMap(a => [-0.4, 0.4].flatMap(b => [-1.2, 1.2].map(c => [a, b, 0.3, 0, c, 0]))),
+  wristCentre: KR.d6,
 };
 
 /**

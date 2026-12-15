@@ -42,7 +42,7 @@ export function armClearance(arm: Cobot, obstacles: Obstacle[], tool: THREE.Box3
   let min = Infinity, name = '', part = '';
   const pts = jointPoints(arm);
   for (let i = 0; i + 1 < pts.length; i++) {
-    const a = pts[i], b = pts[i + 1], r = RADII[i], n = Math.max(2, Math.ceil(a.distanceTo(b) / 0.03));
+    const a = pts[i], b = pts[i + 1], r = (arm.ur!.model.radii ?? RADII)[i], n = Math.max(2, Math.ceil(a.distanceTo(b) / 0.03));
     for (let k = 0; k <= n; k++) {
       _p.lerpVectors(a, b, k / n);
       for (const o of obstacles) {

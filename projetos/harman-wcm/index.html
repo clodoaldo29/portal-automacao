@@ -130,6 +130,15 @@
       <form id="params" class="params">
         <p class="warn">Tempos do balanceamento da HARMAN (OP4 a OP7). Taxas de falha, medidas do módulo e das máquinas são provisórias.</p>
         <fieldset>
+          <legend>Robô</legend>
+          <label>Modelo<select id="p-robo">
+            <option value="ur10e">UR10e · cobot, 1,30 m, 12,5 kg</option>
+            <option value="ur20">UR20 · cobot, 1,75 m, 20 kg</option>
+            <option value="kuka">KUKA KR 10 R1440-2 · industrial, 1,44 m, 10 kg</option>
+          </select></label>
+          <p class="hint" id="p-robo-hint">Trocar o robô recarrega a página com o mesmo layout. Medidas e velocidades das fichas técnicas; tempos de movimento provisórios.</p>
+        </fieldset>
+        <fieldset>
           <legend>Tempos de máquina (s)</legend>
           <div class="two">
             <label>AFT, por caixa<input id="p-aft" type="number" min="5" max="900" step="1" inputmode="numeric"></label>
@@ -153,7 +162,7 @@
     </section>
 
     <footer>Arraste para girar · role para zoom · botão direito move<br><br>
-      Posto FA-03 WCM da HARMAN Brazil Automotive, no layout da HARMAN: um robô fixo no ponto indicado carrega as 4 caixas do AFT, o Laser Mark e o CSL e entrega na embalagem manual. Na primeira falha do AFT, o módulo é retestado em outra caixa; os NOK caem numa gaveta trancada, aberta só por fora da gaiola. O Kanban 4 sai e o rack AFT desce 48 cm, para o lugar dele, para ficar no alcance do robô. Gaiola fechada conforme a NR-12, a validar na apreciação de riscos. Cobot UR10e com a cinemática do ROS-Industrial universal_robot e modelos 3D originais (<a href="/licencas/LICENSE-UR10e.txt">licença BSD</a>). Estudo conceitual. <a href="/">Portal</a></footer>
+      Posto FA-03 WCM da HARMAN Brazil Automotive, no layout da HARMAN: um robô fixo no ponto indicado carrega as 4 caixas do AFT, o Laser Mark e o CSL e entrega na embalagem manual. Na primeira falha do AFT, o módulo é retestado em outra caixa; os NOK caem numa gaveta trancada, aberta só por fora da gaiola. O Kanban 4 sai e o rack AFT desce 48 cm, para o lugar dele, para ficar no alcance do robô. Gaiola fechada conforme a NR-12, a validar na apreciação de riscos. <span id="robot-note">Cobot UR10e com a cinemática do ROS-Industrial universal_robot e modelos 3D originais (<a href="/licencas/LICENSE-UR10e.txt">licença BSD</a>).</span> Estudo conceitual. <a href="/">Portal</a></footer>
   </aside>
 </div>
 <script type="module" src="/src/projects/harman-wcm/main.ts"></script>

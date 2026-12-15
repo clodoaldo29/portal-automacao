@@ -43,11 +43,12 @@ const TESTERS = [{ id: 'A', x: -0.48 }, { id: 'B', x: 0 }, { id: 'C', x: 0.48 }]
 const FACE_R = 1.05;
 const RUNIN = { w: 0.97, depth: 0.9, h: 2.05, front: [0.45, 1.86] as const, cavity: 0.1, win: { w: 0.36, h: 0.2 }, cols: [0.22, -0.22], rows: [1.66, 1.43, 1.2, 0.89, 0.66] };
 /**
- * Belts run along z toward the front of the cell (+z), side by side in the middle; the NOK cabinet on the right. The left
+ * Belts run along z toward the front of the cell (+z), side by side in the middle; the NOK cabinet on the right, its
+ * inner end in line with the belt ends. The left
  * side stays free: a maintenance aisle (≥ 0.6 m, NR-12 12.6.1) from the door to the robot, the testers and the cabinets.
  */
-const IN = { x: -0.2, z0: 2.6, z1: 0.55, top: 0.85, pick: 0.75, scan: 1.3, speed: 0.22, w: 0.36 };
-const OUT = { x: 0.33, z0: 0.55, z1: 2.6, top: 0.85, place: 0.75, speed: 0.3, w: 0.36 };
+const IN = { x: -0.2, z0: 2.6, z1: 0.4, top: 0.85, pick: 0.75, scan: 1.3, speed: 0.22, w: 0.36 };
+const OUT = { x: 0.33, z0: 0.4, z1: 2.6, top: 0.85, place: 0.75, speed: 0.3, w: 0.36 };
 /** NOK cabinet through the cage wall: hatch on top inside (z0 to hatch), locked drawer outside (front face at z1). */
 const NOKC = { x: 0.78, z0: 0.4, hatch: 0.75, z1: 1.82, top: 1.0, w: 0.42 };
 /** NR-12 cage: half width, back and front planes, height, mesh opening; door on the front (+z) side, at the aisle. */
@@ -398,7 +399,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   warn('SOMENTE PESSOAL AUTORIZADO', dmid, 1.62, C.zf + 0.07, 0, 0.6);
   warn('PERIGO · ROBÔ EM OPERAÇÃO', (passNok[1] + C.x) / 2, 1.6, C.zf + 0.03, 0);
   for (const sx of [-1, 1]) warn('PERIGO · ROBÔ EM OPERAÇÃO', sx * (C.x + 0.02), 1.6, 0, sx * Math.PI / 2);
-  warn('PERIGO · ROBÔ EM OPERAÇÃO', 0, 1.6, C.zb - 0.02, Math.PI);
+  { const [a, b] = split(-C.x, C.x)[2]; warn('PERIGO · ROBÔ EM OPERAÇÃO', (a + b) / 2, 1.6, C.zb - 0.02, Math.PI); } // on a panel, clear of the posts
   // floor: yellow line around the cage (keep clear) and the maintenance aisle inside, from the door to the robot
   const floorMat = std(0xf2c230, 0, 0.7);
   const stripe = (x0: number, z0: number, x1: number, z1: number) => cage.add(at(box(Math.max(0.07, Math.abs(x1 - x0)), 0.004, Math.max(0.07, Math.abs(z1 - z0)), floorMat), (x0 + x1) / 2, 0.003, (z0 + z1) / 2));

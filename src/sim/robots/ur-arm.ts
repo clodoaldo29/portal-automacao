@@ -140,9 +140,21 @@ function urTarget(arm: Cobot, [phi, r, yRel, tilt = 0, yawW = 0]: Pose) {
 }
 
 /** Solve the UR joints for the pose (warm-started; `iters` caps the work per frame). Returns the IK error. */
+const _w = new THREE.Vector3(), _bi = new THREE.Matrix4();
+/** Industrial arm: turn A1 to face the wrist centre (tool0 minus `wristCentre` along its z), nearest the current A1. */
+function aimBase(ur: ArmState) {
+  const d = ur.model.wristCentre;
+  if (d === undefined) return;
+  _w.set(0, 0, 1).applyQuaternion(_tq).multiplyScalar(-d).add(_tp);
+  _w.applyMatrix4(_bi.copy(ur.rootM).multiply(UR_BASE).invert());
+  const a = Math.atan2(_w.y, _w.x);
+  ur.q[0] = a + 2 * Math.PI * Math.round((ur.q[0] - a) / (2 * Math.PI));
+}
+
 export function urTrack(arm: Cobot, pose: Pose, iters = 10): number {
   if (!arm.ur) return 0;
   urTarget(arm, pose);
+  aimBase(arm.ur);
   const err = urIK(arm.ur, _tp, _tq, iters);
   arm.ur.joints.forEach((jn, i) => { jn.rotation.z = arm.ur!.q[i]; });
   return err;
@@ -160,6 +172,12 @@ export function upgradeArm(scene: THREE.Scene, arm: Cobot, pose: Pose, model: UR
   const addVis = (node: THREE.Object3D, i: number) => {
     visNodes[i] = node;
     model.parts[i].forEach(p => { const m = urPart(p, matsOf(model)); m.userData.urPart = true; node.add(m); });
+    model.boxes?.filter(b => b[0] === i).forEach(([, c, w, h, d, x, y, z]) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), matsOf(model)[c]);
+      m.position.set(x, y, z);
+      m.userData.urPart = true;
+      node.add(m);
+    });
   };
   let node = new THREE.Object3D();
   node.applyMatrix4(UR_BASE);
@@ -190,8 +208,10 @@ export function upgradeArm(scene: THREE.Scene, arm: Cobot, pose: Pose, model: UR
   // pick the elbow-up solution with the smallest error among a few seeds
   urTarget(arm, pose);
   let best: { score: number; q: number[] } | null = null;
-  for (const q1 of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) for (const el of [1, -1]) {
-    arm.ur.q = [q1, -1.4, el * 1.6, -1.8, -1.57, 0];
+  const seeds = model.seeds ?? [0, Math.PI / 2, Math.PI, -Math.PI / 2].flatMap(q1 => [1, -1].map(el => [q1, -1.4, el * 1.6, -1.8, -1.57, 0]));
+  for (const seed of seeds) {
+    arm.ur.q = seed.slice();
+    aimBase(arm.ur);
     const err = urIK(arm.ur, _tp, _tq, 250);
     urFK(arm.ur, arm.ur.q, 3).decompose(_p, _q, _s);
     const score = err * 10 - _p.y; // elbow high is better

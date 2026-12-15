@@ -20,9 +20,9 @@ import { buildConveyor } from '../../sim/conveyor';
 import { createRng } from '../../sim/des';
 import { at, box, canvasTex, cyl, mk, shadowify, std } from '../../sim/kit';
 import type { Materials } from '../../sim/materials';
-import { armClearance, obstacleBox, type Obstacle } from '../../sim/robots/collision';
+import { armClearance, capsuleBoxGap, capsuleGap, linkCapsules, obstacleBox, type Obstacle } from '../../sim/robots/collision';
 import { LED, makeCobot, poseAt, solve, upgradeArm, urTrack } from '../../sim/robots/ur-arm';
-import { UR10E } from '../../sim/robots/ur-kinematics';
+import { KR10_R1440, UR10E, UR20, type URModel } from '../../sim/robots/ur-kinematics';
 import { runSeq, type Pose, type Step } from '../../sim/sequencer';
 import { Track, line } from '../../sim/track';
 import { DEFAULT_WCM, newUnit, testPasses, type WcmParams } from './logic';
@@ -31,7 +31,21 @@ import { DEFAULT_WCM, newUnit, testPasses, type WcmParams } from './logic';
 /** Robot axis in the drawing (metres): world x = drawing x − RX, world z = −(drawing y − RY). */
 const RX = 5.25, RY = 2.35;
 export const dwg = (x: number, y: number): [number, number] => [x - RX, -(y - RY)];
-const ROBOT = { ped: 0.9 };
+/**
+ * Robots to choose from (HARMAN uses only UR or KUKA). `ped`: pedestal height: the UR10e shoulder near 1.08 m; the UR20
+ * one lower (0.89 m: its long upper arm would lift the elbow to the cage top), the KUKA A2 too (0.875 m), so its arm slopes down to the machine windows and the wrist stays bent (straight is a wrist
+ * singularity). `tuck`: tool radius while turning (the long UR20 arm folds less, or its elbow swings into the cage). `move`: time scale of the moves, from the joint speeds in the data sheets: UR10e 120/120/180 °/s on the
+ * main axes, UR20 120/120/150, KUKA KR 10 R1440-2 220/210/270 (≈ 1.8 × the UR10e). PROVISIONAL: real cycle times
+ * depend on the programmed speeds and accelerations.
+ */
+export const ROBOTS = {
+  ur10e: { label: 'UR10e', model: UR10E, ped: 0.9, pedW: 0.36, move: 0.75, tuck: 0.38, safe: 1.3, dip: 0, iters: 10 },
+  ur20: { label: 'UR20', model: UR20, ped: 0.65, pedW: 0.36, move: 0.8, tuck: 0.5, safe: 1.3, dip: 0, iters: 10 },
+  kuka: { label: 'KUKA KR 10 R1440-2', model: KR10_R1440, ped: 0.45, pedW: 0.42, move: 0.42, tuck: 0.4, safe: 1.3, dip: 0.35, iters: 30 },
+} satisfies Record<string, RobotSpec>;
+interface RobotSpec { label: string; model: URModel; ped: number; pedW: number; move: number; tuck: number; safe: number; dip: number; iters: number }
+export type RobotId = keyof typeof ROBOTS;
+export const isRobotId = (s: string | null): s is RobotId => !!s && s in ROBOTS;
 /** WCM module (wireless charging module): length, width, thickness. PROVISIONAL (from the video). */
 export const MOD = { l: 0.17, h: 0.12, t: 0.035 };
 /** Module centre in a box: 5 mm behind the front face. */
@@ -56,12 +70,10 @@ const CAGE = { xw: dwg(4.3, 0)[0], zn: dwg(0, 3.1)[1], xFa: dwg(5.25, 0)[0], zGa
 /** HMI outside the cage, on the aisle north-west of the cell, facing the people who come along it. */
 const HMI = { x: -1.95, z: -0.55, ry: -2.6 };
 /** Robot travel: tool radius when turning, flange height while turning. */
-const TUCK = 0.38, SAFE = 1.3;
-/** Move time scale: inside a closed cage the cobot does not need the reduced collaborative speeds. */
-const MOVE = 0.75;
 /** Base turn limit (rad, base angle measured from +x toward −z): about 115°, to the north-north-west. */
 const BASE_CUT = 2.0;
-let IK_ITERS = 10;
+/** IK iterations per frame: the robot's own (the KUKA wrist passes near its singularity and needs more), unless set. */
+let IK_ITERS: number | null = null;
 export const setIkIters = (n: number) => { IK_ITERS = n; };
 
 export interface WcmStats {
@@ -92,7 +104,14 @@ export interface TraceRow { sn: string; a1: string; a2: string; laser: string; c
 const serial = (n: number) => `HW26-${String(73000 + n).padStart(6, '0')}`;
 const wrapNear = (a: number, ref: number) => a + 2 * Math.PI * Math.round((ref - a) / (2 * Math.PI));
 
-export function createWcmCell(scene: THREE.Scene, M: Materials, font: string) {
+export function createWcmCell(scene: THREE.Scene, M: Materials, font: string, robotId: RobotId = 'ur10e', tune: Partial<RobotSpec> = {}) {
+  const ROBOT: RobotSpec = { ...ROBOTS[robotId], ...tune };
+  const SAFE = ROBOT.safe;
+  /** Tool tilt while turning: a level tool is dipped by `dip` (industrial arm: a level tool in line with a level arm is
+   *  a wrist singularity). */
+  const travelTilt = (t: number) => (t > 1 ? t - ROBOT.dip : t);
+  /** Move time scale: inside a closed cage the cobot does not need the reduced collaborative speeds. */
+  const MOVE = ROBOT.move, TUCK = ROBOT.tuck;
   const params: WcmParams = { ...DEFAULT_WCM };
   let rng = createRng(23);
   const white = std(0xeef0f2, 0.05, 0.55), frameBlack = std(0x3a3f47, 0.3, 0.5), panelBlue = std(0x9cc7e6, 0.1, 0.5);
@@ -475,7 +494,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string) {
   stack.add(at(cyl(0.065, 0.065, 0.03, M.dark, 16), 0, 0.6, 0));
 
   // ---------- robot and parallel gripper ----------
-  const arm = makeCobot(scene, M, { x: 0, z: 0, L1: 0.61, L2: 0.57, ped: ROBOT.ped, pedW: 0.36 });
+  const arm = makeCobot(scene, M, { x: 0, z: 0, L1: 0.61, L2: 0.57, ped: ROBOT.ped, pedW: ROBOT.pedW });
   arm.tool.rotation.order = 'YXZ';
   const gripper = new THREE.Group();
   arm.mount.add(gripper);
@@ -517,7 +536,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string) {
   const placePose = downPose(OUT.place, PLACE_Y, OUT.z), placeAbove = downPose(OUT.place, PLACE_Y + 0.12, OUT.z);
   const nokPose = downPose(NOK_X, NOK_Y, NOKC.z), nokAbove = downPose(NOK_X, NOK_Y + 0.12, NOKC.z);
   const idle: Pose = [-Math.PI / 2, TUCK, SAFE - shoulder(), 0, -Math.PI];
-  upgradeArm(scene, arm, idle, UR10E);
+  upgradeArm(scene, arm, idle, ROBOT.model);
   const q0 = arm.ur!.q.slice();
 
   // ---------- modules ----------
@@ -573,12 +592,12 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string) {
   const reach = (a: Pose, b: Pose) => Math.hypot(b[1] - a[1], b[2] - a[2]);
   /** From wherever the tool is: pull in to the turning radius and up to the safe height, turn, reach the target. */
   const travel = (target: Pose): Step[] => [
-    { toFn: () => { const c = actor.pose; return [c[0], TUCK, Math.max(c[2], SAFE - shoulder()), c[3], c[3] > 1 ? c[0] - Math.PI / 2 : c[4]]; }, durFn: (a, b) => MOVE * (0.25 + reach(a, b) * 1.5) },
-    { toFn: () => { const t = near(target)(); return [t[0], TUCK, SAFE - shoulder(), t[3], t[3] > 1 ? t[0] - Math.PI / 2 : t[4]]; }, durFn: (a, b) => MOVE * (0.3 + Math.max(Math.abs(b[0] - a[0]) * 0.4, Math.abs(b[4] - a[4] - (b[0] - a[0])) * 0.3)) },
+    { toFn: () => { const c = actor.pose; return [c[0], TUCK, Math.max(c[2], SAFE - shoulder()), travelTilt(c[3]), c[3] > 1 ? c[0] - Math.PI / 2 : c[4]]; }, durFn: (a, b) => MOVE * (0.25 + reach(a, b) * 1.5) },
+    { toFn: () => { const t = near(target)(); return [t[0], TUCK, SAFE - shoulder(), travelTilt(t[3]), t[3] > 1 ? t[0] - Math.PI / 2 : t[4]]; }, durFn: (a, b) => MOVE * (0.3 + Math.max(Math.abs(b[0] - a[0]) * 0.4, Math.abs(b[4] - a[4] - (b[0] - a[0])) * 0.3)) },
     { toFn: near(target), durFn: (a, b) => MOVE * (0.3 + reach(a, b) * 1.5) },
   ];
   const home = (): Step[] => [
-    { toFn: () => { const c = actor.pose; return [c[0], TUCK, Math.max(c[2], SAFE - shoulder()), c[3], c[3] > 1 ? c[0] - Math.PI / 2 : c[4]]; }, durFn: (a, b) => MOVE * (0.25 + reach(a, b) * 1.5), ready: true },
+    { toFn: () => { const c = actor.pose; return [c[0], TUCK, Math.max(c[2], SAFE - shoulder()), travelTilt(c[3]), c[3] > 1 ? c[0] - Math.PI / 2 : c[4]]; }, durFn: (a, b) => MOVE * (0.25 + reach(a, b) * 1.5), ready: true },
   ];
   const close = (): Step[] => [{ fn: () => { fingerTarget = FINGER.closed; } }, dwell(0.25)];
   const open = (): Step[] => [{ fn: () => { fingerTarget = FINGER.open; } }, dwell(0.25)];
@@ -699,9 +718,28 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string) {
     toolBox.setFromObject(gripper);
     return armClearance(arm, cageOn ? obstacles : obstacles.filter(x => !cageObstacles.has(x)), [toolBox]);
   }
+  /** The arm against itself: drawn link parts at least 3 links apart (neighbours share a joint). */
+  const LINK = ['base', 'coluna', 'braço', 'cotovelo', 'antebraço', 'punho', 'flange'];
+  function selfClearance() {
+    const caps = linkCapsules(arm, 0.005);
+    let min = Infinity, at = '';
+    for (const a of caps) for (const b of caps) if (b.link - a.link >= 3) {
+      const d = capsuleGap(a, b);
+      if (d < min) { min = d; at = `${LINK[a.link]} × ${LINK[b.link]}`; }
+    }
+    return { min, at };
+  }
   function checkClearance() {
     const c = clearance();
     if (c.min < stats.minClear) { stats.minClear = c.min; stats.minClearAt = `${c.name} (${c.part})`; }
+    // the drawn parts too (housings and motors stick out of the line between the joints)
+    const obs = cageOn ? obstacles : obstacles.filter(x => !cageObstacles.has(x));
+    for (const k of linkCapsules(arm, 0)) for (const o of obs) {
+      const d = capsuleBoxGap(k, o);
+      if (d < stats.minClear) { stats.minClear = d; stats.minClearAt = `${o.name} (peça do ${LINK[k.link]})`; }
+    }
+    const sc = selfClearance();
+    if (sc.min < stats.minClear) { stats.minClear = sc.min; stats.minClearAt = `o próprio braço (${sc.at})`; }
   }
 
   // ---------- machine screens ----------
@@ -892,7 +930,7 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string) {
     if (busy) stats.robotT += dt;
     runSeq(actor, dt);
     solve(arm, actor.pose);
-    const err = urTrack(arm, actor.pose, IK_ITERS);
+    const err = urTrack(arm, actor.pose, IK_ITERS ?? ROBOT.iters);
     if (stats.t > 3 && busy) stats.maxIkErr = Math.max(stats.maxIkErr, err);
     fingers.forEach((f, i) => { const to = (i ? 1 : -1) * fingerTarget; f.position.x += (to - f.position.x) * Math.min(1, dt * 14); });
     if ((checkT += dt) >= 1 / 15) { checkT = 0; checkClearance(); }

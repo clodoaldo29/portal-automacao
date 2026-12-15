@@ -2,7 +2,7 @@
 // hands the modules to the manual packing. Layout from HARMAN's drawing.
 //
 // No shadows and nothing blinking on this page (user preference). The NR-12 cage can be hidden ("Gaiola").
-// URL options: ?bench=20 runs 20 simulated minutes at once (default parameters) and publishes window.__wcmBench
+// URL options: ?robo=ur10e|ur20|kuka picks the robot (UR10e by default); ?bench=20 runs 20 simulated minutes at once (default parameters) and publishes window.__wcmBench
 // (skips the original robot meshes and the HDRI).
 import { pct } from '../../sim/kpi';
 import type { LabelDef } from '../../sim/labels';
@@ -13,7 +13,7 @@ import { $ } from '../../sim/ui/dom';
 import { createPage } from '../../sim/ui/page';
 import { FONT } from '../memory-flow/config';
 import { bar, num } from '../memory-flow/ui/format';
-import { createWcmCell, dwg, modulesPerHour, setIkIters } from './cell';
+import { ROBOTS, createWcmCell, dwg, isRobotId, modulesPerHour, setIkIters } from './cell';
 import { DEFAULT_WCM, OPS_TODAY, aftCapacity, cslCapacity, laserCapacity, type WcmParams } from './logic';
 
 const page = createPage({ stage: { shadowFrustum: { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 60 } }, font: FONT, labelScale: 0.4, labelNear: 1.4 });
@@ -24,7 +24,12 @@ stage.renderer.shadowMap.enabled = false;
 const benchMin = page.num('bench');
 const room = buildRoom(stage.scene, { w: 7.8, d: 5.8, x: -1.65, z: -0.4, band: 0x006397, name: 'FA-03 · WCM', font: FONT });
 const M = createMaterials();
-const cell = createWcmCell(stage.scene, M, FONT);
+const roboParam = new URLSearchParams(location.search).get('robo');
+const robotId = isRobotId(roboParam) ? roboParam : 'ur10e';
+const robot = ROBOTS[robotId];
+// study only: ?tuck= ?ped= ?safe= ?dip= override the robot's travel settings
+const tune = Object.fromEntries((['tuck', 'ped', 'safe', 'dip'] as const).map(k => [k, page.num(k)]).filter(([, x]) => (x as number) > 0));
+const cell = createWcmCell(stage.scene, M, FONT, robotId, tune);
 
 // ---------- parameters ----------
 const PKEY = 'harman-wcm.params.v1';
@@ -55,12 +60,24 @@ $<HTMLFormElement>('params').addEventListener('submit', e => {
   cell.reset();
   $('p-status').textContent = 'Aplicado. A célula recomeçou com o AFT em teste e os indicadores zerados.';
 });
+const roboSel = $<HTMLSelectElement>('p-robo');
+roboSel.value = robotId;
+roboSel.onchange = () => {
+  const u = new URL(location.href);
+  if (roboSel.value === 'ur10e') u.searchParams.delete('robo'); else u.searchParams.set('robo', roboSel.value);
+  location.assign(u.toString());
+};
+if (robotId !== 'ur10e') {
+  $('robot-note').textContent = robotId === 'kuka'
+    ? 'Robô industrial KUKA KR 10 R1440-2 (só dentro da gaiola fechada), medidas e velocidades da ficha da KUKA; forma simplificada.'
+    : 'Cobot UR20, medidas e velocidades da ficha da Universal Robots; forma simplificada.';
+}
 const cageBtn = $('b-cage');
 cageBtn.onclick = () => { cell.setCage(!cell.cageOn); cageBtn.setAttribute('aria-pressed', String(cell.cageOn)); };
 
 // ---------- panel ----------
 const capBody = $<HTMLTableSectionElement>('cap-rows');
-const capRows = ['AFT · 4 caixas', 'Laser Mark + etiqueta', 'CSL', 'Robô UR10e'].map(n => { const tr = capBody.insertRow(); tr.insertCell().textContent = n; tr.insertCell(); tr.insertCell(); return tr; });
+const capRows = ['AFT · 4 caixas', 'Laser Mark + etiqueta', 'CSL', `Robô ${robotId === 'kuka' ? 'KUKA' : robot.label}`].map(n => { const tr = capBody.insertRow(); tr.insertCell().textContent = n; tr.insertCell(); tr.insertCell(); return tr; });
 const traceBody = $<HTMLTableSectionElement>('trace-rows');
 $('t-ops-today').textContent = num(OPS_TODAY, 0);
 function panel() {
@@ -106,7 +123,7 @@ const LABELS: LabelDef[] = [
   { lines: ['AFT · 4 caixas (2 × 2)'], ...at(6.5, 2.85, 2.6) },
   { lines: ['Laser Mark + etiqueta'], ...at(6.5, 1.9, 2.3) },
   { lines: ['CSL'], ...at(4.78, 1.15, 2.1) },
-  { lines: ['UR10e fixo · garra paralela'], ...at(5.25, 2.35, 2.0) },
+  { lines: [`${robot.label} fixo · garra paralela`], ...at(5.25, 2.35, 2.0) },
   { lines: ['Entrada · vem do FA02'], ...at(5.72, 3.85, 1.3) },
   { lines: ['Saída para a embalagem'], ...at(3.7, 2.1, 1.3) },
   { lines: ['Embalagem (manual)'], ...at(3.65, 1.25, 1.4) },
