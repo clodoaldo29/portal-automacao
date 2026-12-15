@@ -6,7 +6,8 @@
 // Modules come lying on the infeed belt (heat sink up) and pass the serial reader. The robot picks a module from above
 // with a parallel gripper (fingers on the short ends), turns the wrist and pushes it, standing, into a Run-in position.
 // After Run-in it goes to an AFT socket. Pass: the OK outfeed belt. First AFT failure: retest on ANOTHER tester (FA-05
-// instruction). Second failure, or a Run-in failure: the NOK chute, which takes it to a locked bin outside the cage.
+// instruction). Second failure, or a Run-in failure: the NOK cabinet, which goes through the cage wall: the robot drops the module
+// through a hatch on its top, inside, and it falls into a locked drawer opened only from outside.
 // A fully closed NR-12 cage (mesh panels, interlocked door, light curtains at the belt passages) surrounds the cell.
 //
 // Layout rule: the gripper only enters the station windows; the collision check (sim/robots/collision.ts) confirms
@@ -42,18 +43,19 @@ const TESTERS = [{ id: 'A', x: -0.48 }, { id: 'B', x: 0 }, { id: 'C', x: 0.48 }]
 const FACE_R = 1.05;
 const RUNIN = { w: 0.97, depth: 0.9, h: 2.05, front: [0.45, 1.86] as const, cavity: 0.1, win: { w: 0.36, h: 0.2 }, cols: [0.22, -0.22], rows: [1.66, 1.43, 1.2, 0.89, 0.66] };
 /**
- * Belts run along z toward the front of the cell (+z), side by side in the middle; the NOK chute on the right. The left
+ * Belts run along z toward the front of the cell (+z), side by side in the middle; the NOK cabinet on the right. The left
  * side stays free: a maintenance aisle (≥ 0.6 m, NR-12 12.6.1) from the door to the robot, the testers and the cabinets.
  */
 const IN = { x: -0.2, z0: 2.6, z1: 0.55, top: 0.85, pick: 0.75, scan: 1.3, speed: 0.22, w: 0.36 };
 const OUT = { x: 0.33, z0: 0.55, z1: 2.6, top: 0.85, place: 0.75, speed: 0.3, w: 0.36 };
-const CHUTE = { x: 0.78, z0: 0.4, z1: 0.9, top: 1.0, end: 1.75, bin: 1.95, w: 0.4 };
+/** NOK cabinet through the cage wall: hatch on top inside (z0 to hatch), locked drawer outside (front face at z1). */
+const NOKC = { x: 0.78, z0: 0.4, hatch: 0.75, z1: 1.82, top: 1.0, w: 0.42 };
 /** NR-12 cage: half width, back and front planes, height, mesh opening; door on the front (+z) side, at the aisle. */
 const CAGE = { x: 2.05, zb: -1.65, zf: 1.6, h: 2.2, mesh: 0.03, door: [-1.75, -0.85] as const };
 /** Maintenance aisle inside the cage (floor marking): x range, z range. */
 export const AISLE = { x0: -FACE_R + 0.03, x1: -0.45, z0: -0.45, z1: CAGE.zf - 0.05 };
 /** HMI console outside the cage, in front, left of the door. */
-const HMI = { x: -2.15, z: 2.35, ry: 0.45 };
+const HMI = { x: -2.5, z: 2.9, ry: 0.45 };
 /** Robot travel: tool radius when turning, flange height while turning. */
 const TUCK = 0.4, SAFE = 1.32;
 let IK_ITERS = 10;
@@ -222,8 +224,8 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
       k++;
       const led = new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0x000000, emissiveIntensity: 1.3, roughness: 0.4 });
       st.g.add(at(box(0.12, 0.01, 0.006, led), c, r - win.h / 2 - 0.015, 0.004));
-      const num = plate(String(k), 0.03, 0.026);
-      num.position.set(c - win.w / 2 + 0.03, r + win.h / 2 + 0.014, 0.004);
+      const num = plate(String(k), 0.045, 0.036);
+      num.position.set(c + Math.sign(c) * (win.w / 2 + 0.045), r + win.h / 2 - 0.03, 0.004); // outer margin, clear of the trim
       st.g.add(num);
       slots.push({
         id: `${id}-${String(k).padStart(2, '0')}`, kind: 'runin', group: id, g: st.seat(c, r), n: st.inward, state: 'free', unit: null, t: 0, firstLoad: false,
@@ -259,27 +261,34 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   okSign.position.set(OUT.x + OUT.w / 2 + 0.062, OUT.top - 0.08, 1.4);
   okSign.rotation.y = Math.PI / 2;
   scene.add(okSign);
-  // chute: flat entry where the robot lays the module, then a slope through the cage to the locked bin
-  const red = std(0xc93636, 0.1, 0.5), chuteMat = std(0x8d939b, 0.6, 0.35);
-  const cz = (CHUTE.z0 + CHUTE.z1) / 2;
-  solid('calha NOK', CHUTE.x, (CHUTE.top - 0.005) / 2, cz, CHUTE.w, CHUTE.top - 0.005, CHUTE.z1 - CHUTE.z0, M.cabinet);
-  for (const s of [-1, 1]) solid('calha NOK', CHUTE.x + s * (CHUTE.w / 2 - 0.0075), CHUTE.top + 0.02, cz, 0.015, 0.04, CHUTE.z1 - CHUTE.z0, red);
-  const slopeLen = Math.hypot(CHUTE.end - CHUTE.z1, CHUTE.top - 0.55), slopeA = Math.atan2(CHUTE.top - 0.55, CHUTE.end - CHUTE.z1);
-  const slope = new THREE.Group();
-  slope.position.set(CHUTE.x, (CHUTE.top + 0.55) / 2 - 0.005, (CHUTE.z1 + CHUTE.end) / 2);
-  slope.rotation.x = slopeA;
-  slope.add(at(box(CHUTE.w, 0.01, slopeLen, chuteMat), 0, 0, 0));
-  for (const s of [-1, 1]) slope.add(at(box(0.015, 0.05, slopeLen, red), s * (CHUTE.w / 2 - 0.0075), 0.03, 0));
-  scene.add(slope);
-  for (const zz of [CHUTE.z1 + 0.2, CHUTE.end - 0.1]) scene.add(at(box(0.04, 0.5, 0.04, M.aluDark), CHUTE.x, 0.27, zz));
-  obstacles.push(obstacleBox('calha NOK', CHUTE.x, 0.4, (CHUTE.z1 + CHUTE.end) / 2, CHUTE.w, 0.8, CHUTE.end - CHUTE.z1));
-  solid('caixa NOK', CHUTE.x, 0.25, CHUTE.bin, 0.5, 0.5, 0.42, red);
-  scene.add(at(box(0.46, 0.02, 0.2, std(0x2a2d33, 0.2, 0.6)), CHUTE.x, 0.505, CHUTE.bin + 0.1));
-  const binSign = plate('NOK · TRANCADO', 0.36, 0.07);
-  binSign.position.set(CHUTE.x, 0.3, CHUTE.bin + 0.212);
+  // NOK cabinet: closed box through the cage wall. Inside, a hatch on its top where the robot lays the module (it drops
+  // into the drawer); outside, the drawer with handle, lock and a counter: only Quality opens it, with a key.
+  const red = std(0xc93636, 0.1, 0.5);
+  const ncz = (NOKC.z0 + NOKC.z1) / 2;
+  solid('armário NOK', NOKC.x, (NOKC.top - 0.005) / 2, ncz, NOKC.w, NOKC.top - 0.005, NOKC.z1 - NOKC.z0, M.cabinet);
+  scene.add(at(box(NOKC.w - 0.04, 0.004, NOKC.hatch - NOKC.z0 - 0.04, std(0x15171b, 0.2, 0.8)), NOKC.x, NOKC.top - 0.002, (NOKC.z0 + NOKC.hatch) / 2)); // dark hatch
+  for (const s of [-1, 1]) solid('borda da gaveta NOK', NOKC.x + s * (NOKC.w / 2 - 0.0075), NOKC.top + 0.02, (NOKC.z0 + NOKC.hatch) / 2, 0.015, 0.04, NOKC.hatch - NOKC.z0, red);
+  scene.add(at(box(NOKC.w, 0.04, 0.015, red), NOKC.x, NOKC.top + 0.02, NOKC.hatch + 0.0075)); // back edge of the hatch
+  scene.add(at(box(NOKC.w - 0.04, 0.42, 0.02, std(0xb22a2a, 0.1, 0.5)), NOKC.x, 0.52, NOKC.z1 + 0.01)); // drawer front
+  scene.add(at(box(0.2, 0.025, 0.03, M.alu), NOKC.x, 0.66, NOKC.z1 + 0.035)); // handle
+  scene.add(at(cyl(0.022, 0.022, 0.02, M.alu, 16), NOKC.x + 0.13, 0.66, NOKC.z1 + 0.03).rotateX(Math.PI / 2)); // key lock
+  const binSign = plate('NOK · TRANCADO', 0.36, 0.06);
+  binSign.position.set(NOKC.x, 0.92, NOKC.z1 + 0.001);
   scene.add(binSign);
-  const nokPile: THREE.Object3D[] = [];
-  const sliding: { obj: THREE.Object3D; u: number }[] = [];
+  const [nc, ng] = mk(256, 96);
+  const nokTex = canvasTex(nc);
+  const nokCount = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.06), new THREE.MeshBasicMaterial({ map: nokTex, toneMapped: false, ...ON_TOP }));
+  nokCount.position.set(NOKC.x, 0.82, NOKC.z1 + 0.001);
+  scene.add(nokCount);
+  let nokIn = 0;
+  const drawNok = () => {
+    ng.fillStyle = '#111'; ng.fillRect(0, 0, 256, 96);
+    ng.fillStyle = '#ff3b30'; ng.font = `700 58px ${font}`; ng.textAlign = 'center'; ng.textBaseline = 'middle';
+    ng.fillText(`NOK ${nokIn}`, 128, 52);
+    nokTex.needsUpdate = true;
+  };
+  drawNok();
+  const dropping: { obj: THREE.Object3D; u: number }[] = [];
 
   // ---------- NR-12 cage: mesh panels to the floor on every side, interlocked door, curtains at the passages ----------
   const cage = new THREE.Group();
@@ -322,16 +331,15 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   for (const [a, b] of split(-C.x, C.x)) panel(a + gap, C.zb, b - gap, C.zb, 0.02, H);
   for (const s of [-1, 1]) for (const [a, b] of split(C.zb, C.zf)) panel(s * C.x, a + gap, s * C.x, b - gap, 0.02, H);
   // front: closed to the floor; at the belts only a window between the belt (closed underneath) and the panel above it,
-  // guarded by a light curtain; the chute goes out through a low tunnel (closed below and above the slope)
-  const chuteY = CHUTE.top - ((CAGE.zf - CHUTE.z1) / (CHUTE.end - CHUTE.z1)) * (CHUTE.top - 0.55); // slope height at the wall
-  const passIn = [IN.x - 0.26, IN.x + 0.26], passOut = [OUT.x - 0.26, OUT.x + 0.26], passChute = [passOut[1], CHUTE.x + 0.21];
+  // guarded by a light curtain; the closed NOK cabinet goes through the wall (panel above it)
+  const passIn = [IN.x - 0.26, IN.x + 0.26], passOut = [OUT.x - 0.26, OUT.x + 0.26], passNok = [passOut[1], NOKC.x + NOKC.w / 2 + 0.03];
   const front: [number, number, number, number][] = [ // x0, x1, bottom, top
     [-C.x, C.door[0], 0.02, H], [C.door[1], passIn[0], 0.02, H],
     [passIn[0], passIn[1], IN.top + 0.32, H], [passIn[0], passIn[1], 0.02, IN.top - 0.12],
     [passIn[1], passOut[0], 0.02, H],
     [passOut[0], passOut[1], OUT.top + 0.32, H], [passOut[0], passOut[1], 0.02, OUT.top - 0.12],
-    [passChute[0], passChute[1], chuteY + 0.17, H], [passChute[0], passChute[1], 0.02, chuteY - 0.07],
-    [passChute[1], C.x, 0.02, H],
+    [passNok[0], passNok[1], NOKC.top + 0.03, H],
+    [passNok[1], C.x, 0.02, H],
   ];
   for (const [a, b, y0, y1] of front) panel(a + gap, C.zf, b - gap, C.zf, y0, y1);
   // posts at every panel joint
@@ -339,7 +347,7 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   for (const [a] of split(-C.x, C.x)) postAt(a, C.zb);
   postAt(C.x, C.zb);
   for (const s of [-1, 1]) for (const [, b] of split(C.zb, C.zf)) postAt(s * C.x, b);
-  for (const x of new Set([C.door[0], C.door[1], passIn[0], passIn[1], passOut[0], passOut[1], passChute[1]])) postAt(x, C.zf);
+  for (const x of new Set([C.door[0], C.door[1], passIn[0], passIn[1], passOut[0], passOut[1], passNok[1]])) postAt(x, C.zf);
   // light curtains on both sides of each belt passage (emitter / receiver columns)
   for (const [a, b] of [passIn, passOut]) for (const x of [a + 0.06, b - 0.06]) {
     cage.add(at(box(0.035, 0.42, 0.035, M.yellow), x, IN.top + 0.12, C.zf - 0.05));
@@ -381,21 +389,21 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   // emergency stops: at the belt ends (operators load and unload there), at the NOK bin, inside next to the door
   estop(IN.x - IN.w / 2 - 0.1, IN.top + 0.05, IN.z0 - 0.1, 0);
   estop(OUT.x + OUT.w / 2 + 0.1, OUT.top + 0.05, OUT.z1 - 0.1, 0);
-  estop(CHUTE.x + 0.36, 0.9, CHUTE.bin, 0);
+  estop(NOKC.x + 0.36, 0.9, NOKC.z1 - 0.05, 0);
   estop(C.door[1] + 0.12, 1.3, C.zf - 0.05, Math.PI);
-  for (const [x, y] of [[IN.x - IN.w / 2 - 0.1, IN.top + 0.05], [OUT.x + OUT.w / 2 + 0.1, OUT.top + 0.05], [CHUTE.x + 0.36, 0.9]]) cage.add(at(box(0.04, y - 0.04, 0.04, post), x, (y - 0.04) / 2, x === CHUTE.x + 0.36 ? CHUTE.bin : x < 0 ? IN.z0 - 0.1 : OUT.z1 - 0.1));
+  for (const [x, y] of [[IN.x - IN.w / 2 - 0.1, IN.top + 0.05], [OUT.x + OUT.w / 2 + 0.1, OUT.top + 0.05], [NOKC.x + 0.36, 0.9]]) cage.add(at(box(0.04, y - 0.04, 0.04, post), x, (y - 0.04) / 2, x === NOKC.x + 0.36 ? NOKC.z1 - 0.05 : x < 0 ? IN.z0 - 0.1 : OUT.z1 - 0.1));
   // signs: danger on every side, restricted access at the door
   const warn = (txt: string, x: number, y: number, z: number, ry: number, w = 0.5) => { const p = plate(txt, w, 0.09, '#f2c230', '#111111'); p.position.set(x, y, z); p.rotation.y = ry; cage.add(p); };
   warn('PERIGO · ROBÔ EM OPERAÇÃO', dmid, 1.75, C.zf + 0.07, 0, 0.6);
   warn('SOMENTE PESSOAL AUTORIZADO', dmid, 1.62, C.zf + 0.07, 0, 0.6);
-  warn('PERIGO · ROBÔ EM OPERAÇÃO', (passChute[1] + C.x) / 2, 1.6, C.zf + 0.03, 0);
+  warn('PERIGO · ROBÔ EM OPERAÇÃO', (passNok[1] + C.x) / 2, 1.6, C.zf + 0.03, 0);
   for (const sx of [-1, 1]) warn('PERIGO · ROBÔ EM OPERAÇÃO', sx * (C.x + 0.02), 1.6, 0, sx * Math.PI / 2);
   warn('PERIGO · ROBÔ EM OPERAÇÃO', 0, 1.6, C.zb - 0.02, Math.PI);
   // floor: yellow line around the cage (keep clear) and the maintenance aisle inside, from the door to the robot
   const floorMat = std(0xf2c230, 0, 0.7);
   const stripe = (x0: number, z0: number, x1: number, z1: number) => cage.add(at(box(Math.max(0.07, Math.abs(x1 - x0)), 0.004, Math.max(0.07, Math.abs(z1 - z0)), floorMat), (x0 + x1) / 2, 0.003, (z0 + z1) / 2));
   const o = 0.12;
-  stripe(-C.x - o, C.zb - o, C.x + o, C.zb - o); stripe(-C.x - o, C.zf + o, C.door[0] - 0.05, C.zf + o); stripe(C.door[1] + 0.05, C.zf + o, passIn[0], C.zf + o); stripe(passChute[1] + 0.05, C.zf + o, C.x + o, C.zf + o);
+  stripe(-C.x - o, C.zb - o, C.x + o, C.zb - o); stripe(-C.x - o, C.zf + o, C.door[0] - 0.05, C.zf + o); stripe(C.door[1] + 0.05, C.zf + o, passIn[0], C.zf + o); stripe(passNok[1] + 0.05, C.zf + o, C.x + o, C.zf + o);
   for (const sx of [-1, 1]) stripe(sx * (C.x + o), C.zb - o, sx * (C.x + o), C.zf + o);
   stripe(AISLE.x0, AISLE.z0, AISLE.x0, AISLE.z1); stripe(AISLE.x1, 0.5, AISLE.x1, AISLE.z1);
   stripe(AISLE.x0, AISLE.z0, -0.35, AISLE.z0);
@@ -468,10 +476,10 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   const _v = new THREE.Vector3();
   const seatPose = (s: Slot) => facePose(s.g, s.n);
   const approachPose = (s: Slot) => facePose(_v.copy(s.g).addScaledVector(s.n, -APPROACH), s.n);
-  const PICK_Y = IN.top + MOD.t / 2 + 0.001, PLACE_Y = OUT.top + MOD.t / 2 + 0.003, NOK_Y = CHUTE.top + MOD.t / 2 + 0.003, NOK_Z = 0.55;
+  const PICK_Y = IN.top + MOD.t / 2 + 0.001, PLACE_Y = OUT.top + MOD.t / 2 + 0.003, NOK_Y = NOKC.top + MOD.t / 2 + 0.003, NOK_Z = 0.55;
   const pickPose = downPose(IN.x, PICK_Y, IN.pick), pickAbove = downPose(IN.x, PICK_Y + 0.12, IN.pick);
   const placePose = downPose(OUT.x, PLACE_Y, OUT.place), placeAbove = downPose(OUT.x, PLACE_Y + 0.12, OUT.place);
-  const nokPose = downPose(CHUTE.x, NOK_Y, NOK_Z), nokAbove = downPose(CHUTE.x, NOK_Y + 0.12, NOK_Z);
+  const nokPose = downPose(NOKC.x, NOK_Y, NOK_Z), nokAbove = downPose(NOKC.x, NOK_Y + 0.12, NOK_Z);
   const idle: Pose = [-Math.PI / 2, TUCK, SAFE - shoulder(), 0, -Math.PI];
   upgradeArm(scene, arm, idle, UR10E);
   const q0 = arm.ur!.q.slice(); // joint configuration at rest (elbow up), restored on reset
@@ -592,8 +600,8 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
     { fn: () => {
       const u = held!;
       scene.attach(u.obj);
-      u.obj.position.set(CHUTE.x, NOK_Y, NOK_Z);
-      held = null; sliding.push({ obj: u.obj, u: 0 });
+      u.obj.position.set(NOKC.x, NOK_Y, NOK_Z);
+      held = null; dropping.push({ obj: u.obj, u: 0 });
       finish(u, 'NOK');
     } },
     { toFn: near(nokAbove), dur: 0.4 },
@@ -793,12 +801,11 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
       u.obj.position.z = u.z;
       if (u.z >= OUT.z1 - 0.12) { scene.remove(u.obj); outs.splice(outs.indexOf(u), 1); }
     }
-    // NOK chute: the module slides down through the cage into the locked bin
-    for (const s of sliding.slice()) {
-      s.u = Math.min(1, s.u + dt / 1.6);
-      const z = NOK_Z + (CHUTE.end - NOK_Z) * s.u, y = z <= CHUTE.z1 ? NOK_Y : NOK_Y - ((z - CHUTE.z1) / (CHUTE.end - CHUTE.z1)) * (CHUTE.top - 0.55);
-      s.obj.position.set(CHUTE.x, y, z);
-      if (s.u >= 1) { s.obj.visible = false; nokPile.push(s.obj); if (nokPile.length > 4) scene.remove(nokPile.shift()!); sliding.splice(sliding.indexOf(s), 1); }
+    // NOK cabinet: the hatch opens and the module drops into the locked drawer
+    for (const d of dropping.slice()) {
+      d.u = Math.min(1, d.u + dt / 0.6);
+      d.obj.position.y = NOK_Y - 0.4 * d.u * d.u;
+      if (d.u >= 1) { scene.remove(d.obj); dropping.splice(dropping.indexOf(d), 1); nokIn++; drawNok(); }
     }
 
     // Run-in and AFT
@@ -844,9 +851,9 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   /** Empty the cell (after a change of parameters) and start again from the steady state. */
   function reset() {
     for (const u of [...units, ...outs, ...slots.map(s => s.unit).filter(Boolean) as Unit[]]) scene.remove(u.obj);
-    for (const s of sliding) scene.remove(s.obj);
+    for (const d of dropping) scene.remove(d.obj);
     if (held) { held.obj.parent?.remove(held.obj); held = null; }
-    units = []; outs = []; sliding.length = 0; outReserved = false;
+    units = []; outs = []; dropping.length = 0; outReserved = false; nokIn = 0; drawNok();
     slots.forEach(s => { s.state = 'free'; s.unit = null; s.t = 0; s.show(s); });
     actor.seq.length = 0; actor.pose = idle.slice(); fingerTarget = FINGER.open;
     arm.ur!.q = q0.slice();

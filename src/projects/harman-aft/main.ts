@@ -108,11 +108,11 @@ const LABELS: LabelDef[] = [
   { lines: ['UR10e fixo · garra paralela'], x: 0, y: 2.0, z: 0.1 },
   { lines: ['Entrada · leitura do serial'], x: -0.2, y: 1.6, z: 1.9 },
   { lines: ['Saída OK'], x: 0.33, y: 1.3, z: 1.9 },
-  { lines: ['Calha NOK → caixa trancada'], x: 0.78, y: 1.2, z: 1.95 },
+  { lines: ['Gaveta NOK trancada (abre por fora)'], x: 0.78, y: 1.25, z: 1.8 },
   { lines: ['Gaiola NR-12 · porta com trava e bloqueio'], x: -1.3, y: 2.5, z: 1.6 },
   { lines: ['Corredor de manutenção'], x: -0.75, y: 0.35, z: 0.6 },
   { lines: ['Emergência · acesso · rearme'], x: -1.95, y: 1.75, z: 1.75 },
-  { lines: ['IHM · rastreabilidade'], x: -2.15, y: 2.2, z: 2.35 },
+  { lines: ['IHM · rastreabilidade'], x: -2.5, y: 2.2, z: 2.9 },
 ];
 for (let i = 0; i < 300; i++) cell.step(1 / 30); // 10 s: the cell is already working when the page opens
 cell.resetStats();
