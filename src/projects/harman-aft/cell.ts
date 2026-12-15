@@ -245,8 +245,8 @@ export function createAftCell(scene: THREE.Scene, M: Materials, font: string) {
   const aftSlots = slots.filter(s => s.kind === 'aft'), runinSlots = slots.filter(s => s.kind === 'runin');
 
   // ---------- belts, serial reader, stoppers, NOK chute and locked bin ----------
-  const inTex = buildConveyor(scene, M, new Track([line(IN.x, IN.z0, IN.x, IN.z1)], false), IN.w, IN.top);
-  const outTex = buildConveyor(scene, M, new Track([line(OUT.x, OUT.z0, OUT.x, OUT.z1)], false), OUT.w, OUT.top);
+  const inTex = buildConveyor(scene, M, new Track([line(IN.x, IN.z0, IN.x, IN.z1)], false), IN.w, IN.top, { evenLegs: true });
+  const outTex = buildConveyor(scene, M, new Track([line(OUT.x, OUT.z0, OUT.x, OUT.z1)], false), OUT.w, OUT.top, { evenLegs: true });
   for (const [nm, B] of [['esteira de entrada', IN], ['esteira de saída OK', OUT]] as const) {
     const z0 = Math.min(B.z0, B.z1), z1 = Math.max(B.z0, B.z1);
     // the module rests 5 mm over the obstacle top (it is lifted by the gripper from there)

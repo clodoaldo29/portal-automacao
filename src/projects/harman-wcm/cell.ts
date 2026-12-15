@@ -295,8 +295,8 @@ export function createWcmCell(scene: THREE.Scene, M: Materials, font: string) {
   { const [px, pz] = dwg(3.43, 1.38); scene.add(at(cyl(0.12, 0.12, 0.08, M.dark, 20), px, 0.94, pz)); }
 
   // ---------- belts ----------
-  const inTex = buildConveyor(scene, M, new Track([line(IN.x, IN.z0, IN.x, IN.z1)], false), IN.w, IN.top);
-  const outTex = buildConveyor(scene, M, new Track([line(OUT.x0, OUT.z, OUT.x1, OUT.z)], false), OUT.w, OUT.top);
+  const inTex = buildConveyor(scene, M, new Track([line(IN.x, IN.z0, IN.x, IN.z1)], false), IN.w, IN.top, { evenLegs: true });
+  const outTex = buildConveyor(scene, M, new Track([line(OUT.x0, OUT.z, OUT.x1, OUT.z)], false), OUT.w, OUT.top, { evenLegs: true });
   obstacles.push(obstacleBox('esteira de entrada', IN.x, (IN.top - 0.005) / 2, (IN.z0 + IN.z1) / 2, IN.w + 0.1, IN.top - 0.005, IN.z1 - IN.z0));
   for (const s of [-1, 1]) obstacles.push(obstacleBox('guia da esteira de entrada', IN.x + s * (IN.w / 2 + 0.03), IN.top + 0.02, (IN.z0 + IN.z1) / 2, 0.05, 0.05, IN.z1 - IN.z0));
   obstacles.push(obstacleBox('esteira de saída', (OUT.x0 + OUT.x1) / 2, (OUT.top - 0.005) / 2, OUT.z, OUT.x0 - OUT.x1, OUT.top - 0.005, OUT.w + 0.1));

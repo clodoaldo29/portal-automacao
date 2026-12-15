@@ -49,8 +49,12 @@ function beltTex() {
   return t;
 }
 
-/** Belt conveyor of width beltW with its top at `top`. Returns the belt texture (scrolled to show motion). */
-export function buildConveyor(scene: THREE.Scene, M: Materials, track: Track, beltW: number, top: number) {
+/**
+ * Belt conveyor of width beltW with its top at `top`. Returns the belt texture (scrolled to show motion).
+ * `evenLegs`: legs evenly spaced with a pair at each end, so two parallel belts of the same length line up whichever
+ * way they run (the default, a pair every 1.25 m from the start, is kept for the pages already validated).
+ */
+export function buildConveyor(scene: THREE.Scene, M: Materials, track: Track, beltW: number, top: number, { evenLegs = false } = {}) {
   const tex = beltTex();
   const aluDouble = M.alu.clone();
   aluDouble.side = THREE.DoubleSide;
@@ -66,14 +70,17 @@ export function buildConveyor(scene: THREE.Scene, M: Materials, track: Track, be
     scene.add(new THREE.Mesh(ribbon(track, 0.05, top + 0.04, { offset: s * (beltW / 2 + 0.03) }), aluDouble));
   }
   // feet height and cross-bar height differ between conveyors and from the leg tops: coincident tops flicker
-  const legH = top - 0.16, step = 1.25, footH = 0.03 + beltW * 0.02, barY = Math.min(0.2, legH * 0.5), nLeg = Math.floor(track.length / step) + (track.loop ? 0 : 1);
+  const legH = top - 0.16, step = 1.25, footH = 0.03 + beltW * 0.02, barY = Math.min(0.2, legH * 0.5), nLeg = evenLegs && !track.loop ? Math.ceil(track.length / step - 1e-6) + 1 : Math.floor(track.length / step) + (track.loop ? 0 : 1);
   const legs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, legH, 0.045), M.alu, nLeg * 2);
   const feet = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.055, footH, 12), M.dark, nLeg * 2);
   const bars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.04, 0.04, beltW), M.aluDark, nLeg);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(1, 1, 1);
   let k = 0;
   for (let i = 0; i < nLeg; i++) {
-    const sv = track.loop ? i * (track.length / nLeg) : Math.min(track.length, i * step);
+    const inset = 0.03; // end legs just inside the belt end
+    const sv = track.loop ? i * (track.length / nLeg)
+      : evenLegs ? inset + (nLeg > 1 ? i * (track.length - 2 * inset) / (nLeg - 1) : 0)
+      : Math.min(track.length, i * step);
     const p = track.at(sv), nx = -Math.sin(p.h), nz = Math.cos(p.h);
     q.setFromAxisAngle(up, -p.h);
     for (const s of [-1, 1]) {
