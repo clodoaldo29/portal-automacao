@@ -169,7 +169,7 @@
   {
     "id": "harman-runin-aft",
     "client": "Harman",
-    "name": "Harman AFT DUO",
+    "name": "Harman R1 HIGH",
     "status": "estudo",
     "description": "Célula automatizada do posto FA-05 com todo o teste do módulo automotivo: os 2 armários de Run-in (20 posições) e os 3 testadores AFT (6 sockets), servidos por um único robô fixo no centro, sem trilho, dentro de uma gaiola NR-12 fechada, com corredor de manutenção até o robô e os equipamentos, porta com trava e bloqueio, emergências e rearme (a gaiola pode ser ocultada para ver o interior). O módulo chega pela esteira, tem o serial lido, passa pelo Run-in e segue para o AFT; na primeira falha é retestado num testador diferente. Aprovados saem pela esteira OK; reprovados vão para uma caixa NOK vermelha de quarentena, com cadeado. Cada etapa fica registrada por serial. Mostra a vazão, o gargalo, a ocupação de cada etapa e do robô e os retestes. Tempos e taxas de falha provisórios, até a HARMAN enviar os logs.",
     "metrics": { "uph": "≈ 39 módulos/h", "robots": "1× KUKA KR 10 fixo (ou UR10e / UR20)", "models": "Módulo AFT automotivo", "stations": "26 posições: 20 Run-in + 6 AFT" },

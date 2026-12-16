@@ -1,4 +1,4 @@
-/* HARMAN AFT DUO: the serial trace table in the panel (linked after sim.css, never inline). */
+/* HARMAN R1 HIGH: the serial trace table in the panel (linked after sim.css, never inline). */
 .cells.trace td { font-size: 13px; padding: 4px 0; }
 .cells.trace td:first-child { font-weight: 500; }
 .cells.trace .pass { color: #86efac; }
