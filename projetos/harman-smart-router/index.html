@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>HARMAN Smart Router · ICT e Router com robô</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/src/sim/ui/sim.css">
+<link rel="stylesheet" href="/src/projects/memory-flow/style.css">
+<link rel="stylesheet" href="/src/projects/harman-router/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="bar">
+    <a class="plaque" href="/" title="Voltar aos projetos">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="5" height="14" rx="1"/><rect x="17" y="5" width="5" height="14" rx="1"/><rect x="8" y="2" width="8" height="5" rx="1"/><circle cx="12" cy="14" r="3"/></svg>
+      <h1>SMART ROUTER</h1>
+      <p>ICT e Router em U<br>com um robô</p>
+    </a>
+    <div class="dock" role="toolbar" aria-label="Controles da cena">
+      <div class="group" aria-label="Câmera">
+        <button id="v-celula" aria-pressed="true" title="Vista geral da célula em U">Célula</button>
+        <button id="v-par1" aria-pressed="false" title="Par 01: ICT 01 e Router 01 (lado oeste)">Par 01</button>
+        <button id="v-par2" aria-pressed="false" title="Par 02: ICT 02 e Router 02 (fundo do U)">Par 02</button>
+        <button id="v-par3" aria-pressed="false" title="Par 03: ICT 03 e Router 03 (lado leste)">Par 03</button>
+        <button id="v-abast" aria-pressed="false" title="Abastecimento na abertura do U: magazines, caixas de saída e caixas NOK">Abastec.</button>
+        <button id="v-cima" aria-pressed="false" title="Vista superior">De cima</button>
+        <button id="v-tour" aria-pressed="false" title="Passeio automático pela cena">Tour</button>
+      </div>
+      <div class="group" aria-label="Produção">
+        <button id="b-play" aria-pressed="false">Pausar</button>
+        <button id="b-speed" aria-pressed="false">1×</button>
+      </div>
+      <div class="group" aria-label="Exibição">
+        <button id="b-cage" aria-pressed="true" title="Mostra ou oculta a gaiola de proteção">Gaiola</button>
+        <button id="b-labels" aria-pressed="false">Etiquetas</button>
+        <button id="b-kpi" aria-pressed="true">Painel</button>
+        <button id="b-shot" aria-pressed="false">Gerar PNG</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="stage">
+    <div class="modal" id="modal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shot-title">
+        <div class="row">
+          <p id="shot-title" class="shot-title">Imagem em alta resolução</p>
+          <button id="b-close">Fechar</button>
+        </div>
+        <form class="shot-opts" id="shot-form">
+          <label for="shot-res">Resolução
+            <select id="shot-res">
+              <option value="1920">Full HD · 1920 px</option>
+              <option value="2560">QHD · 2560 px</option>
+              <option value="3840" selected>4K · 3840 px</option>
+              <option value="5760">6K · 5760 px</option>
+            </select>
+          </label>
+          <label for="shot-aspect">Formato
+            <select id="shot-aspect">
+              <option value="view">Igual à tela</option>
+              <option value="1.7778">16:9</option>
+              <option value="1.3333">4:3</option>
+              <option value="1">Quadrado</option>
+            </select>
+          </label>
+          <label class="chk" for="shot-labels"><input type="checkbox" id="shot-labels" checked> Etiquetas</label>
+          <button type="submit" id="shot-go">Gerar imagem</button>
+        </form>
+        <div class="shot-frame"><img id="shot" alt="Imagem renderizada da célula Smart Router"></div>
+        <div class="row">
+          <p id="shot-info" class="shot-info" role="status"></p>
+          <a id="shot-dl" class="shot-dl" hidden>Baixar PNG</a>
+        </div>
+        <p id="shot-help" class="shot-help">Para salvar: clique com o botão direito na imagem e escolha “Salvar imagem como”. No celular, toque e segure.</p>
+      </div>
+    </div>
+  </div>
+
+  <aside class="kpi open" id="kpi" aria-label="Indicadores e parâmetros da célula Smart Router">
+    <div class="tabs three" role="tablist">
+      <button id="tab-kpi" role="tab" aria-selected="true" aria-controls="pane-kpi">Indicadores</button>
+      <button id="tab-cen" role="tab" aria-selected="false" aria-controls="pane-cen">Cenários</button>
+      <button id="tab-par" role="tab" aria-selected="false" aria-controls="pane-par">Parâmetros</button>
+    </div>
+
+    <section id="pane-kpi" role="tabpanel" aria-labelledby="tab-kpi">
+      <header><span>Célula</span><span class="live">ao vivo</span></header>
+      <div class="grid">
+        <div><b id="k-boards">—</b><span>Placas por hora (célula)</span></div>
+        <div><b id="k-robot">—</b><span>Robô em movimento</span></div>
+        <div><b id="k-ok">0</b><span>Placas nas caixas (OK)</span></div>
+        <div><b id="k-nok">0</b><span>Placas NOK</span></div>
+      </div>
+
+      <h3>Por par</h3>
+      <table class="cells pairs">
+        <thead><tr><th scope="col">Par</th><th scope="col">Unid./h</th><th scope="col">Meta</th><th scope="col">ICT</th><th scope="col">Router</th></tr></thead>
+        <tbody id="pair-rows"></tbody>
+      </table>
+      <p class="note" id="pair-note"></p>
+
+      <h3>Rastreabilidade por placa</h3>
+      <table class="cells trace">
+        <thead><tr><th scope="col">Serial</th><th scope="col">Par</th><th scope="col">Placa</th><th scope="col">ICT</th><th scope="col">Destino</th></tr></thead>
+        <tbody id="trace-rows"></tbody>
+      </table>
+    </section>
+
+    <section id="pane-cen" role="tabpanel" aria-labelledby="tab-cen" hidden>
+      <h3>UPH com 1, 2 e 3 produtos <small id="cen-robot"></small></h3>
+      <table class="cmp scen-t">
+        <thead><tr><th scope="col">Cenário</th><th scope="col">Unidades por hora (meta)</th><th scope="col">Robô</th></tr></thead>
+        <tbody id="scen-rows"></tbody>
+      </table>
+      <p class="note" id="scen-note"></p>
+
+      <h3>Alcance dos robôs</h3>
+      <table class="cmp reach-t">
+        <thead><tr><th scope="col">Robô</th><th scope="col">Alcance</th><th scope="col">Folga</th><th scope="col">Situação</th></tr></thead>
+        <tbody id="reach-rows"></tbody>
+      </table>
+      <p class="note" id="reach-note"></p>
+    </section>
+
+    <section id="pane-par" role="tabpanel" aria-labelledby="tab-par" hidden>
+      <form id="params" class="params">
+        <p class="warn">Tempos de máquina das planilhas de balanceamento da HARMAN (BL-007, BL-009, BL-011 e BL-013). Taxas de falha, medidas das placas e das máquinas e tempos de movimento do robô são provisórios.</p>
+        <fieldset>
+          <legend>Robô</legend>
+          <label>Tabela de cenários<select id="p-robo">
+            <option value="kr6">KUKA KR 6 R1840-2 · industrial, 1,84 m, 6 kg</option>
+            <option value="ur20">UR20 · cobot, 1,75 m, 20 kg (tempos estimados)</option>
+          </select></label>
+          <p class="hint">A cena 3D roda o KR 6. O UR20 entra só na tabela: na caixa de saída o punho dele bate na mesa.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Produto de cada par</legend>
+          <div class="three-col">
+            <label>Par 01<select id="p-pair0"></select></label>
+            <label>Par 02<select id="p-pair1"></select></label>
+            <label>Par 03<select id="p-pair2"></select></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Placas por ciclo de corte</legend>
+          <div class="two">
+            <label>WCM BOT<input id="p-cut-wcm" type="number" min="1" max="8" step="1" inputmode="numeric"></label>
+            <label>R1<input id="p-cut-r1" type="number" min="1" max="8" step="1" inputmode="numeric"></label>
+            <label>Toyota TAS 700<input id="p-cut-toyota" type="number" min="1" max="8" step="1" inputmode="numeric"></label>
+            <label>LA DCM<input id="p-cut-ladcm" type="number" min="1" max="8" step="1" inputmode="numeric"></label>
+          </div>
+          <label>Placas que a garra leva por viagem até a caixa<input id="p-trip" type="number" min="1" max="8" step="1" inputmode="numeric"></label>
+          <p class="hint">Um painel com N placas fica N vezes o tempo da planilha no ICT e na Router e sai em N placas. Se a garra leva menos placas do que o corte entrega, o robô vai e volta até a caixa mais vezes.</p>
+        </fieldset>
+        <fieldset>
+          <legend>ICT</legend>
+          <div class="two">
+            <label>Falha no 1º teste (%)<input id="p-fail" type="number" min="0" max="50" step="0.5" inputmode="decimal"></label>
+            <label>Das falhas, defeito real (%)<input id="p-real" type="number" min="0" max="100" step="1" inputmode="numeric"></label>
+          </div>
+          <label>Retestes permitidos<input id="p-retests" type="number" min="0" max="3" step="1" inputmode="numeric"></label>
+          <p class="hint">No reteste, o robô reposiciona a placa no mesmo ICT. Esgotados os retestes, a placa vai para a caixa NOK do par.</p>
+        </fieldset>
+        <div class="actions">
+          <button type="submit" id="p-apply">Aplicar e reiniciar a célula</button>
+          <span id="p-status" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <footer>Arraste para girar · role para zoom · botão direito move<br><br>
+      Smart Router da HARMAN Brazil Automotive: uma célula em U com três pares de ICT e Router (SCHUNK) e um robô no centro. Na abertura do U fica o abastecimento: um posto por par, com o carregador de magazine, a caixa de saída e a caixa NOK; o operador troca magazines e caixas pelo lado de fora. O robô tem garra dupla: leva a próxima placa e retira a testada na mesma visita, e sai antes de a máquina terminar para esperar ao lado dela. Medidas do ICT e das Routers estimadas pelo desenho e pelas fotos do levantamento. Robô industrial KUKA KR 6 R1840-2 (só com a gaiola fechada): medidas dos elos do modelo da RoboDK, forma simplificada. Estudo conceitual. <a href="/">Portal</a></footer>
+  </aside>
+</div>
+<script type="module" src="/src/projects/harman-router/main.ts"></script>
+</body>
+</html>

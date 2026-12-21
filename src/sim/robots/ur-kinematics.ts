@@ -182,6 +182,49 @@ export const KR10_R1440: URModel = {
 };
 
 /**
+ * KUKA KR 6 R1840-2 (KR CYBERTECH nano, 6 kg, 1.84 m): the long-arm sibling of the KR 10 R1440-2. Link lengths from
+ * RoboDK's model of the robot (library file KUKA-KR6-R1840-2.robot, its DH table): the same base as the KR 10 (A2 425 mm
+ * above the mounting face, 170 mm out from A1; elbow offset 20, wrist → flange 100), upper arm 810, forearm 860:
+ * 170 + 810 + 860 = the 1840 mm reach. Axis limits and footprint as the KR 10 (data sheets of the family). Drawn like the
+ * KR 10, with the longer arms.
+ */
+const KR6L = { base: 0.2, d1: 0.425, a1: 0.17, a2: 0.81, a3: 0.02, d4: 0.86, d6: 0.1 };
+export const KR6_R1840: URModel = {
+  name: 'KUKA KR 6 R1840-2',
+  reach: 1.94, // 1840 to the wrist centre + the wrist to the flange
+  S: 1,
+  colors: KR10_R1440.colors,
+  radii: [0.18, 0.17, 0.18, 0.14, 0.085, 0.06],
+  O: [
+    urM(0, 0, KR6L.base, 0, 0, 0),
+    urM(KR6L.a1, 0, KR6L.d1 - KR6L.base, Math.PI / 2, 0, 0),
+    urM(0, KR6L.a2, 0, 0, 0, 0),
+    urM(0, KR6L.a3, 0, 0, Math.PI / 2, 0),
+    urM(0, 0, KR6L.d4, 0, Math.PI / 2, 0),
+    urM(-KR6L.d6, 0, 0, 0, -Math.PI / 2, 0),
+  ],
+  parts: [
+    [['B', 'z', 0.15, KR6L.base - 0.02, KR6L.base, 0, 0]],
+    [['J', 'z', 0.165, 0, 0.07, 0, 0], ['J', 'y', 0.13, -0.13, 0.05, KR6L.a1, KR6L.d1 - KR6L.base], ['B', 'y', 0.075, -0.26, -0.13, KR6L.a1, KR6L.d1 - KR6L.base],
+      ['B', 'z', 0.055, 0.07, 0.24, -0.13, -0.08]],
+    [['J', 'z', 0.1, -0.16, -0.06, 0, 0], ['J', 'z', 0.085, -0.16, -0.06, 0, KR6L.a2]],
+    [['J', 'z', 0.1, -0.08, 0.1, 0, 0], ['B', 'x', 0.065, -0.28, -0.2, KR6L.a3, 0]],
+    [['J', 'z', 0.07, 0.1, 0.55, 0, 0], ['J', 'z', 0.056, 0.55, 0.8, 0, 0]], // longer forearm, narrowing to the wrist
+    [['J', 'z', 0.05, -0.05, 0.05, 0, 0], ['J', 'x', 0.045, -0.075, 0, 0, 0]],
+    [['B', 'z', 0.042, -0.025, -0.01, 0, 0], ['K', 'z', 0.0315, -0.01, 0, 0, 0]],
+  ],
+  boxes: [
+    [0, 'B', 0.3335, 0.307, KR6L.base - 0.02, 0, 0, (KR6L.base - 0.02) / 2],
+    [1, 'J', 0.33, 0.25, 0.17, 0.03, 0, 0.1],
+    [2, 'J', 0.14, KR6L.a2, 0.08, 0, KR6L.a2 / 2, -0.11],
+    [3, 'J', 0.3, 0.16, 0.17, -0.06, KR6L.a3 + 0.01, 0],
+    [4, 'J', 0.024, 0.1, 0.13, 0.064, 0, KR6L.d4 - 0.01], [4, 'J', 0.024, 0.1, 0.13, -0.064, 0, KR6L.d4 - 0.01],
+  ],
+  seeds: KR10_R1440.seeds,
+  wristCentre: KR6L.d6,
+};
+
+/**
  * JAKA Zu 50 (50 kg payload, 2.1 m reach): link lengths from JAKA's own URDF (github.com/JAKARobotics/jaka_ros2,
  * jaka_description/urdf/jaka_zu50.urdf): shoulder height 303.5 mm, upper arm 1066 mm, forearm 852 mm, wrist offsets
  * 234.5 / 182 / 165 mm. The same 6-axis layout as the UR arms, written in their frames (joint zeros and signs as in a
