@@ -1,59 +1,66 @@
-// HARMAN Smart Router · robotic cell in a U: 3 ICTs, 3 Routers and their supply, one robot in the middle. REAL SCALE (m).
+// HARMAN Smart Router · robotic cell in a U: 3 ICTs, 3 Routers and their stations, one robot in the middle. REAL SCALE (m).
 //
-// Plan (logic.ts, LAYOUT): pair 01 on the west side, pair 02 at the back (north), pair 03 on the east side, each with an
-// ICT (fixture on top, a cover that slides over the board while it tests) and a SCHUNK Router (the loading tray in front
-// slides into the machine for the cut). The open side of the U (south) holds the supply: one post per pair with the
-// magazine loader (it lifts the next board to the top; the operator swaps magazines from outside), the output box (cut
-// boards standing in slots) and the red NOK box. Robot on a pedestal in the middle, with a double gripper (heads A and
-// B, 0.2 m apart): it brings the next board and takes the tested one in a single visit.
+// Plan (logic.ts, LAYOUT and FACES): pair 01 on the west face, pair 02 on the back (north) face, pair 03 on the east
+// face, each in the order of its flow — magazine unloader, NOK bin, ICT (Teradyne TestStation LH: a cover slides over
+// the board while it tests), Router (SCHUNK SAR-1300: two trays in front, one cuts inside while the robot unloads and
+// loads the other), output box (KLT with the PCBA insert: the boards stand in its slots). The open side of the U
+// (south) is the access, closed by the cage door. Robot KUKA KR 20 R3100 on a pedestal in the middle, double gripper
+// (heads A and B, 0.2 m apart; head A turns the board upright for the box).
 //
 // The robot's decisions are the pure model's (logic.ts): this page only animates each step and checks that the arm,
 // the gripper and the boards never touch anything (sim/robots/collision.ts). No shadows and nothing blinking.
-// PROVISIONAL: machine sizes (estimated from HARMAN's drawing and photos), board sizes, move times.
+// Sizes: the worst case of what is published for each machine (see LAYOUT). PROVISIONAL: board sizes, move times.
 import * as THREE from 'three';
 import { at, box, canvasTex, cyl, mk, shadowify, std } from '../../sim/kit';
 import type { Materials } from '../../sim/materials';
 import { armClearance, capsuleBoxGap, capsuleGap, linkCapsules, obstacleBox, orientedObstacle, type Capsule, type Obstacle } from '../../sim/robots/collision';
 import { LED, makeCobot, poseAt, solve, upgradeArm, urTrack } from '../../sim/robots/ur-arm';
-import { KR6_R1840, type URModel } from '../../sim/robots/ur-kinematics';
+import { KR20_R3100, type URModel } from '../../sim/robots/ur-kinematics';
 import { runSeq, type Pose, type Step } from '../../sim/sequencer';
 import {
-  BASE_CUT, BOX_SLOTS, DEFAULT_PARAMS, GRIP_D, HEAD_DZ, LAYOUT, MOTION, PEDESTAL, PRODUCTS, along, createCore, polar, stationPoint,
-  type Core, type Head, type Job, type Op, type RobotId, type RouterParams, type Station, type Unit,
+  BASE_CUT, BOX_PER_COL, DEFAULT_PARAMS, FACE_LEN, FACES, GRIP_D, HEAD_DZ, LAYOUT, MOTION, PEDESTAL, PRODUCTS, STATION_ORDER, STATION_START,
+  UPRIGHT_TOP, createCore, facePoint, slotPlace, stationPoint,
+  type At, type Core, type Head, type Job, type Op, type RobotId, type RouterParams, type Station, type Unit,
 } from './logic';
 
 /**
- * Robot of the 3D cell. KUKA: the base turned on its pedestal so the cycle's base turn sits in the middle of A1's range,
- * the gripper turned 180° on the flange (A6 ±350°), the level tool lifted a little while turning (`dip` < 0: a straight
- * wrist is singular). The UR20 is only in the scenario table: with the tool level its wrist 1 hangs 0.16 m under the
- * flange and hits the box table when it puts a board in the far slots.
+ * Robot of the 3D cell: the base turned on its pedestal so the cycle's base turn sits in the middle of A1's range, the
+ * gripper turned 180° on the flange (A6 ±350°). Joint limits: KUKA's data sheet (RoboDK model).
  */
 export const ROBOTS = {
-  kr6: { label: 'KUKA KR 6 R1840-2', model: KR6_R1840, pedW: 0.42, dip: -0.3, iters: 45, baseYaw: 167, flip: true,
-    limits: [[-170, 170], [-185, 65], [-137, 163], [-185, 185], [-120, 120], [-350, 350]] as [number, number][] },
-} satisfies Partial<Record<RobotId, { label: string; model: URModel; pedW: number; dip: number; iters: number; baseYaw: number; flip: boolean; limits: [number, number][] }>>;
+  kr20: { label: 'KUKA KR 20 R3100', model: KR20_R3100, pedW: 0.75, iters: 45, baseYaw: -90, flip: true,
+    limits: [[-185, 185], [-175, 60], [-120, 170], [-350, 350], [-125, 125], [-350, 350]] as [number, number][] },
+} satisfies Record<RobotId, { label: string; model: URModel; pedW: number; iters: number; baseYaw: number; flip: boolean; limits: [number, number][] }>;
 export type CellRobotId = keyof typeof ROBOTS;
-/** Cage around the cell (the supply posts reach the south wall: magazines and boxes are swapped from outside). */
-export const CAGE = { xw: -2.75, xe: 2.75, zn: -2.75, zs: 1.95, h: 2.0 };
+/** Cage: a rectangle 0.15 m outside the Routers' backs and the boxes, the door in the middle of the open (south) side. */
+export const CAGE = { behind: 0.15, h: 2.0, south: FACES[0].o[1] + FACE_LEN + 0.1, door: [-0.5, 0.5] as const };
+const ROUTER_DEPTH = LAYOUT.router.shuttle + LAYOUT.router.depth;
+export const CAGE_BOX = {
+  xw: -(LAYOUT.side + ROUTER_DEPTH + CAGE.behind), xe: LAYOUT.side + ROUTER_DEPTH + CAGE.behind,
+  zn: -(LAYOUT.back + ROUTER_DEPTH + CAGE.behind), zs: CAGE.south,
+};
 let IK_ITERS: number | null = null;
 export const setIkIters = (n: number) => { IK_ITERS = n; };
 
 export interface CellStats {
   t: number; robotT: number; waitT: number;
   maxIkErr: number; minClear: number; minClearAt: string;
+  /** Joint range used (deg). */
+  qMin: number[]; qMax: number[];
   /** Marks at the last statistics reset (boards out, machine run time per pair). */
   mark: { boards: number[]; ict: number[]; router: number[]; nok: number[] };
 }
 const deg2rad = (d: number) => (d * Math.PI) / 180;
-/** The board is let go this high over the bottom of its slot (it drops in: the gripper bar stays clear of the box floor). */
-const BOX_DROP = 0.04;
+/** The board goes down this close to what it rests on (the gripper never presses on it). */
+const SET = 0.003;
 
-export function createRouterCell(scene: THREE.Scene, M: Materials, font: string, robotId: CellRobotId = 'kr6') {
+export function createRouterCell(scene: THREE.Scene, M: Materials, font: string, robotId: CellRobotId = 'kr20') {
   const ROBOT = ROBOTS[robotId], MOT = MOTION[robotId], MOVE = MOT.move, TUCK = MOT.tuck, SAFE = MOT.safe;
   const params: RouterParams = structuredClone(DEFAULT_PARAMS);
   let core: Core = createCore(params);
   const obstacles: Obstacle[] = [];
-  const white = std(0xeef0f2, 0.05, 0.55), grey = std(0xb9bec5, 0.3, 0.5);
+  const L = LAYOUT;
+  const white = std(0xeef0f2, 0.05, 0.55), grey = std(0xb9bec5, 0.3, 0.5), dark = std(0x1d2026, 0.3, 0.55);
   const schunkBlue = std(0x123a6b, 0.2, 0.45), glass = new THREE.MeshStandardMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.35, roughness: 0.1, metalness: 0.1, depthWrite: false });
   const ON_TOP = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
   function plate(text: string, w: number, h: number, bg = '#ffffff', fg = '#0b2f55') {
@@ -70,145 +77,168 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
   const lampMat = (c: number) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.05, roughness: 0.3 });
 
   /**
-   * A post facing the robot: its front centre at angle `deg`, distance `a`; local +z points to the robot, local x runs
-   * toward smaller angles (u = −x). `part` adds a box (local centre and size) that is also an obstacle.
+   * Drawing along face f: local x runs along the face (s), local z is ±dd (sg: +1 when local z points outward). `part`
+   * adds a box (centre and sizes in s, y, dd) that is also an obstacle; `front` / `rear` turn a plane toward the robot
+   * or away from it.
    */
-  function post(deg: number, a: number) {
-    const g = new THREE.Group(), p = polar(deg, a, 0);
-    g.position.set(p.x, 0, p.z);
-    g.rotation.y = deg2rad(deg) - Math.PI / 2;
+  function faceKit(f: number) {
+    const F = FACES[f], th = Math.atan2(-F.t[1], F.t[0]), sg = Math.sin(th) * F.n[0] + Math.cos(th) * F.n[1];
+    const g = new THREE.Group();
+    g.position.set(F.o[0], 0, F.o[1]);
+    g.rotation.y = th;
     scene.add(g);
     g.updateMatrixWorld(true);
-    const part = (name: string, x: number, y: number, z: number, w: number, h: number, d: number, mat: THREE.Material | null) => {
-      if (mat) g.add(at(box(w, h, d, mat), x, y, z));
-      const c = g.localToWorld(new THREE.Vector3(x, y, z));
-      obstacles.push(orientedObstacle(name, c.x, c.y, c.z, w, h, d, g.rotation.y));
+    const loc = (s: number, y: number, dd: number) => new THREE.Vector3(s, y, sg * dd);
+    const add = <T extends THREE.Object3D>(o: T, s: number, y: number, dd: number): T => { o.position.copy(loc(s, y, dd)); g.add(o); return o; };
+    const part = (name: string, s: number, y: number, dd: number, ws: number, h: number, wd: number, mat: THREE.Material | null) => {
+      if (mat) add(box(ws, h, wd, mat), s, y, dd);
+      const c = g.localToWorld(loc(s, y, dd));
+      obstacles.push(orientedObstacle(name, c.x, c.y, c.z, ws, h, wd, th));
     };
-    return { g, part };
+    const front = <T extends THREE.Object3D>(o: T, s: number, y: number, dd: number): T => { add(o, s, y, dd); o.rotation.y = sg > 0 ? Math.PI : 0; return o; };
+    const rear = <T extends THREE.Object3D>(o: T, s: number, y: number, dd: number): T => { add(o, s, y, dd); o.rotation.y = sg > 0 ? 0 : Math.PI; return o; };
+    return { g, th, sg, loc, add, part, front, rear };
+  }
+  type Kit = ReturnType<typeof faceKit>;
+  const kits = FACES.map((_, f) => faceKit(f));
+
+  // ---------- magazine unloader: cabinet, the magazine's elevator behind it, the lift and the nest on top ----------
+  const nextBoard: THREE.Object3D[] = [];
+  function drawMag(i: number, k: Kit) {
+    const G = L.mag, s0 = STATION_START.mag, sc = s0 + G.s, cab = std(0xd7dbe0, 0.2, 0.5);
+    k.part(`descarregador de magazine 0${i + 1}`, sc, G.top / 2, 0.25, G.w, G.top, 0.5, cab);
+    k.part(`ninho do magazine 0${i + 1}`, sc, G.top + 0.009, G.dd, 0.12, 0.018, 0.2, M.black);
+    for (const ds of [-0.035, 0.035]) k.add(box(0.012, 0.004, 0.24, M.alu), sc + ds, G.top + 0.002, G.dd + 0.05); // lift guides
+    // the magazine's elevator: aluminium frame, side panels, the magazine (slots) inside
+    const [h0, h1] = G.house, hd = h1 - h0, hc = (h0 + h1) / 2, hs = s0 + (G.houseS[0] + G.houseS[1]) / 2, hw = G.houseS[1] - G.houseS[0];
+    k.add(box(G.w, 0.6, hd, cab), sc, 0.3, hc); // base under the elevator
+    k.part(`elevador do magazine 0${i + 1}`, hs, G.houseH / 2, hc, hw, G.houseH, hd, null);
+    for (const ds of [-1, 1]) for (const dd of [h0 + 0.015, h1 - 0.015]) k.add(box(0.03, G.houseH - 0.6, 0.03, M.alu), hs + ds * (hw / 2 - 0.015), 0.6 + (G.houseH - 0.6) / 2, dd);
+    for (const ds of [-1, 1]) k.add(box(0.006, G.houseH - 0.65, hd - 0.03, std(0xe5e7eb, 0.1, 0.6)), hs + ds * (hw / 2 - 0.004), 0.6 + (G.houseH - 0.6) / 2, hc);
+    k.add(box(hw, 0.03, hd, M.aluDark), hs, G.houseH - 0.015, hc);
+    const mz = new THREE.Group();
+    k.add(mz, hs, 0, hc);
+    mz.add(at(box(0.355, G.magH, 0.32, std(0x2b2f36, 0.3, 0.55)), 0, G.feedY + 0.03, 0));
+    for (let n = 0; n < 12; n++) mz.add(at(box(0.33, 0.004, 0.33, std(0x9aa1a9, 0.4, 0.4)), 0, G.feedY - G.magH / 2 + 0.06 + n * 0.042, 0));
+    k.front(plate(`MAGAZINE 0${i + 1}`, 0.36, 0.06), sc, 0.62, -0.001);
+    shadowify(k.g);
+    const nb = new THREE.Group(), p = stationPoint({ pair: i, at: 'mag' });
+    nb.position.set(p.x, p.y, p.z);
+    nb.rotation.y = p.psi;
+    scene.add(nb);
+    nextBoard[i] = nb;
   }
 
-  // ---------- ICT: cabinet, fixture on top, a cover that slides over the board while it tests ----------
-  interface IctView { cover: THREE.Object3D; lamps: THREE.MeshStandardMaterial[] }
+  // ---------- NOK bin: red, a slot in the lid ----------
+  function drawNok(i: number, k: Kit) {
+    const N = L.nok, sc = STATION_START.nok + N.s, red = std(0xc93636, 0.1, 0.5);
+    k.part(`caixa NOK 0${i + 1}`, sc, N.top / 2, N.d / 2, N.w, N.top, N.d, red);
+    k.add(box(N.w - 0.06, 0.004, 0.2, std(0x050608, 0.2, 0.9)), sc, N.top + 0.002, N.dd);
+    k.front(plate('NOK', 0.16, 0.06, '#c93636', '#ffffff'), sc, N.top - 0.12, -0.001);
+  }
+
+  // ---------- ICT (Teradyne TestStation LH): cabinet, fixture on top, a cover that slides over the board ----------
+  interface IctView { cover: THREE.Object3D; lamps: THREE.MeshStandardMaterial[]; kit: Kit }
   const icts: IctView[] = [];
-  const L = LAYOUT;
-  for (let i = 0; i < 3; i++) {
-    const I = L.ict, { g, part } = post(I.deg[i], I.a);
-    const cab = std(0xe9ecef, 0.1, 0.5);
-    part(`ICT 0${i + 1}`, 0, (I.top - 0.04) / 2, -I.d / 2, I.w, I.top - 0.04, I.d, cab);
-    g.add(at(box(I.w + 0.01, 0.04, I.d + 0.01, std(0x8aa0b6, 0.2, 0.5)), 0, I.top - 0.02, -I.d / 2)); // grey-blue top
-    part(`dispositivo do ICT 0${i + 1}`, 0, I.top + 0.015, -I.jigIn, 0.42, 0.03, 0.3, std(0x1d2026, 0.3, 0.55));
-    // pins and the TERADYNE plate of the fixture (as in the photo)
-    for (let k = 0; k < 8; k++) g.add(at(box(0.3, 0.004, 0.012, std(0x9aa1a9, 0.6, 0.3)), 0, I.top + 0.032, -I.jigIn - 0.1 + k * 0.028));
-    const tp = plate('TERADYNE', 0.08, 0.016, '#1d2026', '#d4a73a'); tp.rotation.x = -Math.PI / 2; tp.position.set(0.15, I.top + 0.031, -I.jigIn + 0.11); g.add(tp);
-    // cover: parked behind the fixture, slides over it while the board tests
-    part(`guia da tampa do ICT 0${i + 1}`, 0, I.top + 0.05, -0.6, 0.46, 0.06, 0.2, grey);
+  const COVER = { open: 0.78, shut: L.ict.dd, y: 1.085 };
+  function drawIct(i: number, k: Kit) {
+    const I = L.ict, s0 = STATION_START.ict, sc = s0 + I.s;
+    k.part(`ICT 0${i + 1}`, sc, (I.top - 0.04) / 2, I.d / 2, I.w, I.top - 0.04, I.d, std(0xe9ecef, 0.1, 0.5));
+    k.part(`ICT 0${i + 1}`, sc, I.top - 0.02, I.d / 2, I.w + 0.01, 0.04, I.d + 0.01, std(0x8aa0b6, 0.2, 0.5));
+    // fixture: plate under the board (its top 3 mm under the board), pins, the TERADYNE plate
+    k.part(`dispositivo do ICT 0${i + 1}`, sc, (I.top + I.jigY - SET - 0.001) / 2, I.dd, 0.42, I.jigY - SET - 0.001 - I.top, 0.42, dark);
+    for (let n = 0; n < 8; n++) k.add(box(0.3, 0.003, 0.01, std(0x9aa1a9, 0.6, 0.3)), sc, I.jigY - SET - 0.004, I.dd - 0.16 + n * 0.045);
+    const tp = plate('TERADYNE', 0.1, 0.02, '#1d2026', '#d4a73a'); tp.rotation.x = -Math.PI / 2; k.add(tp, sc + 0.13, I.jigY - SET - 0.0005, I.dd + 0.17);
+    // cover: rides on two rails, parked behind the fixture
+    for (const ds of [-0.25, 0.25]) k.part(`guia da tampa do ICT 0${i + 1}`, sc + ds, (I.top + 1.065) / 2, 0.55, 0.03, 1.065 - I.top, 0.9, grey);
     const cover = new THREE.Group();
-    cover.add(at(box(0.44, 0.03, 0.32, std(0x5f6b78, 0.4, 0.4)), 0, 0, 0));
-    cover.add(at(box(0.3, 0.02, 0.06, M.yellow), 0, 0.025, 0.1));
-    cover.position.set(0, I.top + 0.075, -0.55);
-    g.add(cover);
-    // front: blue-framed panels with the work instructions, name plate, small stack light at the back corner
-    for (const sx of [-0.18, 0.18]) g.add(at(box(0.26, 0.34, 0.006, std(0x2563eb, 0.1, 0.5)), sx, 0.5, 0.004));
-    for (const sx of [-0.18, 0.18]) g.add(at(box(0.23, 0.3, 0.006, std(0xf8fafc, 0, 0.7)), sx, 0.5, 0.008));
-    const np = plate(`ICT 0${i + 1}`, 0.22, 0.06); np.position.set(0, 0.78, 0.006); g.add(np);
-    part(`coluna do ICT 0${i + 1}`, I.w / 2 - 0.05, I.top + 0.25, -I.d + 0.05, 0.04, 0.5, 0.04, M.alu);
-    const lamps = [0x22c55e, 0xf59e0b].map((c, k) => { const m = lampMat(c); g.add(at(cyl(0.03, 0.03, 0.05, m, 16), I.w / 2 - 0.05, I.top + 0.54 + k * 0.055, -I.d + 0.05)); return m; });
-    // monitor on the back corner, facing outward (maintenance side)
-    part(`monitor do ICT 0${i + 1}`, -I.w / 2 + 0.2, I.top + 0.32, -I.d + 0.04, 0.36, 0.24, 0.04, M.black);
-    part(`braço do monitor do ICT 0${i + 1}`, -I.w / 2 + 0.2, I.top + 0.1, -I.d + 0.04, 0.04, 0.2, 0.04, M.aluDark);
-    for (const sx of [-1, 1]) for (const sz of [0, 1]) g.add(at(cyl(0.025, 0.025, 0.03, M.dark, 10), sx * (I.w / 2 - 0.06), 0.015, -0.06 - sz * (I.d - 0.12)));
-    shadowify(g);
-    icts.push({ cover, lamps });
+    cover.add(at(box(0.5, 0.03, 0.32, std(0x5f6b78, 0.4, 0.4)), 0, 0, 0));
+    cover.add(at(box(0.3, 0.02, 0.06, M.yellow), 0, 0.025, 0));
+    k.add(cover, sc, COVER.y, COVER.open);
+    k.part(`tampa do ICT 0${i + 1}`, sc, COVER.y + 0.005, COVER.open, 0.5, 0.04, 0.32, null);
+    // front: blue-framed panels with the work instructions, name plate
+    for (const ds of [-0.2, 0.2]) { k.front(box(0.3, 0.36, 0.006, std(0x2563eb, 0.1, 0.5)), sc + ds, 0.5, -0.003); k.front(box(0.27, 0.32, 0.006, std(0xf8fafc, 0, 0.7)), sc + ds, 0.5, -0.006); }
+    k.front(plate(`ICT 0${i + 1}`, 0.24, 0.06), sc, 0.8, -0.007);
+    // back: monitor and the stack light (maintenance side)
+    k.part(`monitor do ICT 0${i + 1}`, sc - 0.2, I.top + 0.32, I.d - 0.06, 0.4, 0.26, 0.04, M.black);
+    k.part(`braço do monitor do ICT 0${i + 1}`, sc - 0.2, I.top + 0.1, I.d - 0.06, 0.04, 0.2, 0.04, M.aluDark);
+    k.part(`coluna do ICT 0${i + 1}`, sc + I.w / 2 - 0.06, I.top + 0.25, I.d - 0.06, 0.04, 0.5, 0.04, M.alu);
+    const lamps = [0x22c55e, 0xf59e0b].map((c, n) => { const m = lampMat(c); k.add(cyl(0.03, 0.03, 0.05, m, 16), sc + I.w / 2 - 0.06, I.top + 0.54 + n * 0.055, I.d - 0.06); return m; });
+    shadowify(k.g);
+    icts[i] = { cover, lamps, kit: k };
   }
 
-  // ---------- Router (SCHUNK depaneler): lower cabinet, upper cabin with a window, loading tray in front ----------
-  interface RouterView { tray: THREE.Object3D; lamps: THREE.MeshStandardMaterial[]; trayU: number }
+  // ---------- Router (SCHUNK SAR-1300): shuttle with two trays in front, the body, the console beside it ----------
+  interface RouterView { trays: THREE.Object3D[]; lamps: THREE.MeshStandardMaterial[]; kit: Kit }
   const routers: RouterView[] = [];
   /** Router 02 is the newer generation (grey and blue); 01 and 03 the older one (white), as in the photos. */
-  for (let i = 0; i < 3; i++) {
-    const R = L.router, { g, part } = post(R.deg[i], R.a), newer = i === 1;
+  function drawRouter(i: number, k: Kit) {
+    const R = L.router, s0 = STATION_START.router, newer = i === 1, sb = s0 + R.body / 2;
     const body = newer ? std(0xc9ced4, 0.25, 0.45) : white, trim = newer ? schunkBlue : std(0xdfe3e7, 0.1, 0.5);
-    const tx = -R.trayU[i]; // local x of the tray (u = −x)
-    part(`Router 0${i + 1}`, 0, 0.45, -R.d / 2, R.w, 0.9, R.d, body); // lower cabinet
-    part(`Router 0${i + 1}`, 0, (1.0 + R.h) / 2, -R.d / 2 - 0.05, R.w, R.h - 1.0, R.d - 0.1, body); // upper cabin
-    g.add(at(box(R.w - 0.02, 0.1, 0.02, M.black), 0, 0.95, -0.05)); // slot the tray slides through
-    g.add(at(box(0.8, 0.55, 0.01, glass), -0.08, 1.4, -0.045)); // window
-    g.add(at(box(0.84, 0.59, 0.006, std(0x3a3f47, 0.3, 0.5)), -0.08, 1.4, -0.052));
-    g.add(at(box(0.5, 0.25, 0.3, std(0x6b7280, 0.5, 0.4)), -0.08, 1.35, -0.4)); // spindle head behind the glass
-    if (newer) { g.add(at(box(R.w, 0.12, 0.012, trim), 0, 1.78, -0.044)); g.add(at(box(R.w, 0.45, 0.012, trim), 0, 0.55, 0.006)); }
-    else for (const s of [-1, 1]) g.add(at(box(0.035, 1.8, 0.012, std(0x9aa1a9, 0.3, 0.5)), s * (R.w / 2 - 0.0175), 0.92, 0.006));
-    const logo = plate('SCHUNK', 0.24, 0.06, '#123a6b', '#ffffff'); logo.position.set(-R.w / 2 + 0.2, 1.78, -0.035); g.add(logo);
-    const np = plate(`ROUTER 0${i + 1}`, 0.3, 0.06); np.position.set(0.35, 1.78, -0.035); g.add(np);
-    // loading tray: base and the pin fixture, slides into the machine
-    const tray = new THREE.Group();
-    tray.position.set(tx, 0, R.trayOut / 2);
-    g.add(tray);
-    tray.add(at(box(R.trayW, 0.05, R.trayOut, std(0x9aa1a9, 0.6, 0.35)), 0, R.trayY - 0.025, 0));
-    for (let k = 0; k < 12; k++) tray.add(at(cyl(0.004, 0.004, 0.017, std(0xd1d5db, 0.8, 0.25), 8), -0.12 + (k % 6) * 0.048, R.trayY + 0.0085, -0.05 + Math.floor(k / 6) * 0.1));
-    part(`bandeja da Router 0${i + 1}`, tx, R.trayY - 0.025, R.trayOut / 2, R.trayW, 0.05, R.trayOut, null);
-    part(`guia da bandeja da Router 0${i + 1}`, tx, (R.trayY - 0.05) / 2, R.trayOut / 2, R.trayW - 0.06, R.trayY - 0.05, R.trayOut - 0.04, grey);
+    const baseH = R.trayY - 0.05;
+    k.part(`Router 0${i + 1}`, sb, baseH / 2, R.shuttle / 2, R.body, baseH, R.shuttle, body); // shuttle base
+    k.part(`Router 0${i + 1}`, sb, R.h / 2, R.shuttle + R.depth / 2, R.body, R.h, R.depth, body);
+    k.front(box(R.body - 0.1, 0.12, 0.01, M.black), sb, baseH + 0.06, R.shuttle - 0.004); // slot the trays slide through
+    k.front(box(0.9, 0.5, 0.01, std(0x3a3f47, 0.3, 0.5)), sb, 1.45, R.shuttle - 0.006);
+    k.front(box(0.86, 0.46, 0.01, glass), sb, 1.45, R.shuttle - 0.012);
+    if (newer) { k.front(box(R.body, 0.14, 0.012, trim), sb, R.h - 0.12, R.shuttle - 0.007); k.front(box(R.body, 0.3, 0.012, trim), sb, baseH - 0.2, -0.007); }
+    else for (const ds of [-1, 1]) k.front(box(0.035, R.h - 0.1, 0.012, std(0x9aa1a9, 0.3, 0.5)), sb + ds * (R.body / 2 - 0.0175), R.h / 2, R.shuttle - 0.007);
+    k.front(plate('SCHUNK', 0.3, 0.075, '#123a6b', '#ffffff'), s0 + 0.25, 1.86, R.shuttle - 0.014);
+    k.front(plate(`ROUTER 0${i + 1}`, 0.36, 0.075), s0 + R.body - 0.3, 1.86, R.shuttle - 0.014);
+    // console beside the body (operator screen and keyboard facing out of the cell)
+    const cs = s0 + R.body + (R.w - R.body) / 2, cw = R.w - R.body - 0.02;
+    k.part(`console da Router 0${i + 1}`, cs, 0.55, R.shuttle + 0.5, cw, 1.1, 0.8, std(0xdfe3e7, 0.1, 0.5));
+    k.part(`monitor da Router 0${i + 1}`, cs, 1.4, R.shuttle + 0.75, 0.48, 0.32, 0.05, M.black);
+    k.rear(box(0.44, 0.28, 0.004, std(0x1e3a5f, 0.1, 0.3)), cs, 1.4, R.shuttle + 0.78);
+    // two trays: base plate and the pin fixture; they slide into the machine for the cut
+    const trays = R.trayS.map((ts, n) => {
+      const t = new THREE.Group();
+      k.add(t, s0 + ts, 0, R.dd);
+      t.add(at(box(R.trayW, 0.05, R.trayL, std(0x9aa1a9, 0.6, 0.35)), 0, R.trayY - 0.025, 0));
+      for (let p = 0; p < 12; p++) t.add(at(cyl(0.004, 0.004, 0.017, std(0xd1d5db, 0.8, 0.25), 8), -0.12 + (p % 6) * 0.048, R.trayY + 0.0085, -0.05 + Math.floor(p / 6) * 0.1));
+      k.part(`bandeja ${n + 1} da Router 0${i + 1}`, s0 + ts, R.trayY - 0.025, R.dd, R.trayW, 0.05, R.trayL, null);
+      return t;
+    });
     // stack light on the roof
-    g.add(at(cyl(0.015, 0.015, 0.12, M.alu, 8), R.w / 2 - 0.15, R.h + 0.06, -0.3));
-    const lamps = [0x22c55e, 0xf59e0b].map((c, k) => { const m = lampMat(c); g.add(at(cyl(0.035, 0.035, 0.06, m, 16), R.w / 2 - 0.15, R.h + 0.15 + k * 0.065, -0.3)); return m; });
-    shadowify(g);
-    routers.push({ tray, lamps, trayU: R.trayU[i] });
+    k.add(cyl(0.015, 0.015, 0.12, M.alu, 8), s0 + R.body - 0.15, R.h + 0.06, R.shuttle + 0.3);
+    const lamps = [0x22c55e, 0xf59e0b].map((c, n) => { const m = lampMat(c); k.add(cyl(0.035, 0.035, 0.06, m, 16), s0 + R.body - 0.15, R.h + 0.15 + n * 0.065, R.shuttle + 0.3); return m; });
+    shadowify(k.g);
+    routers[i] = { trays, lamps, kit: k };
   }
 
-  // ---------- supply posts (open side of the U): output box, NOK box, magazine loader ----------
-  const S = L.supply;
-  const nextBoard: THREE.Object3D[] = [];
-  for (let i = 0; i < 3; i++) {
-    const { g, part } = post(S.deg[i], S.a);
-    // aluminium table under the box and the NOK box
-    const tableTop = S.box.floor - 0.03;
-    for (const sx of [-1, 1]) for (const sz of [0, 1]) g.add(at(box(0.035, tableTop, 0.035, M.alu), sx * (S.w / 2 - 0.02), tableTop / 2, -0.03 - sz * 0.33));
-    part(`mesa do abastecimento ${i + 1}`, 0, tableTop - 0.015, -0.2, S.w, 0.03, 0.4, M.aluDark);
-    // output box (bandeja PCBA): hollow, slots across; the boards stand in them
-    const bx0 = -S.box.u1, bx1 = -S.box.u0, bz0 = -S.box.v1, bz1 = -S.box.v0, bh = S.box.top - S.box.floor + 0.02, by = S.box.floor - 0.02 + bh / 2;
-    const boxMat = std(0x16181c, 0.2, 0.6);
-    part(`caixa de saída ${i + 1}`, (bx0 + bx1) / 2, S.box.floor - 0.01, (bz0 + bz1) / 2, bx1 - bx0, 0.02, bz1 - bz0, boxMat); // floor
-    // open towards the robot (a low lip only): the gripper bar stands behind the board it puts into the nearest slots
-    part(`caixa de saída ${i + 1}`, (bx0 + bx1) / 2, by, bz0 + 0.005, bx1 - bx0, bh, 0.01, boxMat);
-    part(`caixa de saída ${i + 1}`, (bx0 + bx1) / 2, S.box.floor - 0.005, bz1 - 0.005, bx1 - bx0, 0.03, 0.01, boxMat);
-    for (const x of [bx0 + 0.005, bx1 - 0.005]) part(`caixa de saída ${i + 1}`, x, by, (bz0 + bz1) / 2, 0.01, bh, bz1 - bz0 - 0.02, boxMat);
-    for (let k = 0; k <= BOX_SLOTS; k++) g.add(at(box(0.008, 0.025, 0.004, boxMat), bx0 + 0.014, S.box.floor + 0.012, slotZ(k) + 0.006));
-    // NOK box: red, with a slot in the lid
-    const red = std(0xc93636, 0.1, 0.5), nx0 = -S.nok.u1, nx1 = -S.nok.u0, nz0 = -S.nok.v1, nz1 = -S.nok.v0;
-    part(`caixa NOK ${i + 1}`, (nx0 + nx1) / 2, (tableTop + S.nok.top) / 2, (nz0 + nz1) / 2, nx1 - nx0, S.nok.top - tableTop, nz1 - nz0, red);
-    g.add(at(box(nx1 - nx0 - 0.03, 0.004, nz1 - nz0 - 0.04, std(0x050608, 0.2, 0.9)), (nx0 + nx1) / 2, S.nok.top + 0.002, (nz0 + nz1) / 2));
-    const nk = plate('NOK', 0.08, 0.03, '#c93636', '#ffffff'); nk.position.set((nx0 + nx1) / 2, S.nok.top - 0.04, nz1 + 0.001); g.add(nk);
-    // magazine loader: grey cabinet with the magazine behind it (swapped from outside), the next board lifted to the top
-    const mz0 = -S.mag.v1, mz1 = -S.mag.v0;
-    part(`carregador de magazine ${i + 1}`, 0, S.mag.top / 2, (mz0 + mz1) / 2, S.w - 0.02, S.mag.top, mz1 - mz0, std(0xd7dbe0, 0.2, 0.5));
-    g.add(at(box(0.26, 0.02, 0.2, M.black), 0, S.mag.top + 0.0, -S.mag.pickV)); // lift plate under the board
-    g.add(at(box(S.w - 0.06, 0.5, 0.16, std(0x111317, 0.2, 0.6)), 0, S.mag.top - 0.35, mz0 - 0.08)); // magazine (outside face)
-    for (let k = 0; k < 14; k++) g.add(at(box(S.w - 0.08, 0.004, 0.17, std(0x3b414a, 0.3, 0.5)), 0, S.mag.top - 0.58 + k * 0.032, mz0 - 0.08));
-    part(`magazine ${i + 1}`, 0, S.mag.top - 0.35, mz0 - 0.08, S.w - 0.06, 0.5, 0.16, null);
-    const lp = plate(`ABASTECIMENTO · PAR 0${i + 1}`, 0.36, 0.05); lp.position.set(0, 0.55, mz1 + 0.001); g.add(lp);
-    shadowify(g);
-    // the next board waiting on the lift (drawn by product, refreshed by the page)
-    const nb = new THREE.Group();
-    nb.position.copy(g.localToWorld(new THREE.Vector3(0, S.mag.boardY, -S.mag.pickV)));
-    nb.rotation.y = deg2rad(S.deg[i]) + Math.PI / 2;
-    scene.add(nb);
-    nextBoard.push(nb);
+  // ---------- output box: KLT on a stand, the PCBA insert with two columns of slots ----------
+  function drawBox(i: number, k: Kit) {
+    const B = L.box, s0 = STATION_START.box, sc = s0 + B.w / 2, [kl, kd, kh] = B.klt, floor = B.rim - B.floorDepth;
+    const tableTop = B.rim - kh, dc = B.d / 2;
+    for (const ds of [-1, 1]) for (const dd of [0.03, B.d - 0.03]) k.add(box(0.035, tableTop - 0.02, 0.035, M.alu), sc + ds * (B.w / 2 - 0.03), (tableTop - 0.02) / 2, dd);
+    k.part(`mesa da caixa 0${i + 1}`, sc, tableTop - 0.01, dc, B.w, 0.02, B.d, M.aluDark);
+    const klt = std(0x2a3340, 0.2, 0.6), wall = 0.012;
+    k.part(`caixa de saída 0${i + 1}`, sc, (tableTop + floor) / 2, dc, kl - 2 * wall, floor - tableTop, kd - 2 * wall, std(0x15171b, 0.2, 0.8)); // insert
+    for (const dd of [dc - kd / 2 + wall / 2, dc + kd / 2 - wall / 2]) k.part(`caixa de saída 0${i + 1}`, sc, (tableTop + B.rim) / 2, dd, kl, kh, wall, klt);
+    for (const ds of [-1, 1]) k.part(`caixa de saída 0${i + 1}`, sc + ds * (kl / 2 - wall / 2), (tableTop + B.rim) / 2, dc, wall, kh, kd - 2 * wall, klt);
+    k.part(`divisória da caixa 0${i + 1}`, s0 + (B.colS[0] + B.colS[1]) / 2, (floor + B.rim) / 2, dc, 0.01, B.rim - floor, kd - 2 * wall, klt);
+    // slot ribs (each board stands between two)
+    for (const cs of B.colS) for (let n = 0; n <= BOX_PER_COL; n++) k.add(box(0.24, 0.015, 0.004, std(0x3b414a, 0.3, 0.5)), s0 + cs, floor + 0.0075, B.dd0 + B.pitch / 2 - n * B.pitch);
+    k.front(plate(`CAIXA 0${i + 1} · PCBA`, 0.3, 0.06, '#e5e7eb', '#0b2f55'), sc, B.rim - 0.08, dc - kd / 2 - 0.001);
+    shadowify(k.g);
   }
-  /** Local z of slot k of an output box (post frame): filled from the back, so the gripper never passes over a board. */
-  function slotZ(k: number) { return -S.box.v1 + 0.025 + k * ((S.box.v1 - S.box.v0 - 0.05) / BOX_SLOTS); }
+  const DRAW: Record<At, (i: number, k: Kit) => void> = { mag: drawMag, nok: drawNok, ict: drawIct, router: drawRouter, box: drawBox };
+  kits.forEach((k, i) => { for (const a of STATION_ORDER) DRAW[a](i, k); });
 
-  // ---------- cage (mesh panels; a door on the west part of the south wall) ----------
+  // ---------- cage (NR-12): mesh panels closing the whole cell in a rectangle, the door at the open side of the U ----------
   const cage = new THREE.Group();
   scene.add(cage);
   {
     const [mc, mg] = mk(128, 128);
     mg.clearRect(0, 0, 128, 128);
     mg.strokeStyle = 'rgba(30,34,40,0.9)'; mg.lineWidth = 3;
-    for (let i = 0; i <= 128; i += 16) { mg.beginPath(); mg.moveTo(i, 0); mg.lineTo(i, 128); mg.stroke(); mg.beginPath(); mg.moveTo(0, i); mg.lineTo(128, i); mg.stroke(); }
+    for (let n = 0; n <= 128; n += 16) { mg.beginPath(); mg.moveTo(n, 0); mg.lineTo(n, 128); mg.stroke(); mg.beginPath(); mg.moveTo(0, n); mg.lineTo(128, n); mg.stroke(); }
     const meshTex = canvasTex(mc);
     meshTex.wrapS = meshTex.wrapT = THREE.RepeatWrapping;
     const C = CAGE, frame = std(0xf2c230, 0.15, 0.45), postM = std(0x22252b, 0.3, 0.5);
     const panel = (x0: number, z0: number, x1: number, z1: number, y0 = 0.05, y1 = C.h) => {
       const len = Math.hypot(x1 - x0, z1 - z0), hh = y1 - y0;
+      if (len < 0.01) return;
       const tex = meshTex.clone(); tex.needsUpdate = true; tex.repeat.set(len / 0.24, hh / 0.24);
       const p = new THREE.Mesh(new THREE.PlaneGeometry(len, hh), new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 }));
       p.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -220,30 +250,37 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
       cage.add(fr);
       obstacles.push(obstacleBox('gaiola', (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) + 0.03, hh, Math.abs(z1 - z0) + 0.03));
     };
-    panel(C.xw, C.zn, C.xe, C.zn); panel(C.xw, C.zn, C.xw, C.zs); panel(C.xe, C.zn, C.xe, C.zs);
-    // south wall: between the supply posts (their magazines face out through it) and a door west of them
-    const sp = S.deg.map(d => polar(d, S.a + S.d / 2, 0).x).sort((a, b) => a - b), half = S.w / 2 + 0.03;
-    const door = [C.xw + 0.4, C.xw + 1.3];
-    panel(C.xw, C.zs, door[0], C.zs); panel(door[1], C.zs, sp[0] - half - 0.25, C.zs);
-    panel(sp[2] + half + 0.25, C.zs, C.xe, C.zs);
-    for (const [x0, x1] of [[sp[0] + half, sp[1] - half], [sp[1] + half, sp[2] - half]]) if (x1 - x0 > 0.05) panel(x0, C.zs, x1, C.zs);
-    for (const [x, z] of [[C.xw, C.zn], [C.xe, C.zn], [C.xw, C.zs], [C.xe, C.zs], [door[0], C.zs], [door[1], C.zs]]) cage.add(at(box(0.05, C.h + 0.04, 0.05, postM), x, (C.h + 0.04) / 2, z));
-    // door leaf (closed) with the guard-locking switch
-    panel(door[0] + 0.04, C.zs + 0.04, door[1] - 0.04, C.zs + 0.04, 0.06, C.h - 0.04);
-    cage.add(at(box(0.06, 0.16, 0.08, M.yellow), door[1] - 0.1, 1.3, C.zs + 0.09));
-    const sign = plate('PERIGO · ROBÔ EM OPERAÇÃO', 0.55, 0.09, '#f2c230', '#111111'); sign.position.set((door[0] + door[1]) / 2, 1.75, C.zs + 0.08); cage.add(sign);
+    const post = (x: number, z: number) => cage.add(at(box(0.05, C.h + 0.04, 0.05, postM), x, (C.h + 0.04) / 2, z));
+    // one closed rectangle around the whole cell, the Routers' backs 0.15 m inside it; the door in the front (south)
+    const { xw, xe, zn, zs } = CAGE_BOX, [d0, d1] = C.door;
+    /** A side of the fence in panels of at most 1.2 m, with a post at each joint. */
+    const side = (x0: number, z0: number, x1: number, z1: number) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.2));
+      for (let k = 0; k < n; k++) {
+        const a = k / n, b = (k + 1) / n;
+        panel(x0 + (x1 - x0) * a, z0 + (z1 - z0) * a, x0 + (x1 - x0) * b, z0 + (z1 - z0) * b);
+        post(x0 + (x1 - x0) * a, z0 + (z1 - z0) * a);
+      }
+    };
+    side(xw, zn, xe, zn); side(xe, zn, xe, zs); side(xw, zs, xw, zn);
+    side(xe, zs, d1, zs); side(d0, zs, xw, zs);
+    for (const x of [d0, d1]) post(x, zs);
+    panel(d0 + 0.04, C.south + 0.04, d1 - 0.04, C.south + 0.04, 0.06, C.h - 0.04); // door leaf (closed)
+    cage.add(at(box(0.06, 0.16, 0.08, M.yellow), d1 - 0.1, 1.3, C.south + 0.09)); // guard-locking switch
+    const sign = plate('PERIGO · ROBÔ EM OPERAÇÃO', 0.55, 0.09, '#f2c230', '#111111'); sign.position.set((d0 + d1) / 2, 1.75, C.south + 0.08); cage.add(sign);
   }
   const cageObstacles = new Set(obstacles.filter(o => o.name === 'gaiola'));
 
   // ---------- robot and double gripper ----------
-  const arm = makeCobot(scene, M, { x: 0, z: 0, L1: 0.61, L2: 0.57, ped: PEDESTAL[robotId], pedW: ROBOT.pedW });
+  const arm = makeCobot(scene, M, { x: 0, z: 0, L1: 1.29, L2: 1.64, ped: PEDESTAL[robotId], pedW: ROBOT.pedW });
   arm.tool.rotation.order = 'YXZ';
   const gripper = new THREE.Group();
   arm.mount.add(gripper);
   gripper.add(at(cyl(0.045, 0.045, 0.04, M.aluDark, 20), 0, -0.02, 0));
   gripper.add(at(box(0.08, 0.05, 0.26, std(0x2d3a4a, 0.3, 0.45)), 0, -0.065, 0)); // bar carrying the two heads
   gripper.add(at(box(0.05, 0.03, 0.03, M.blue), 0.05, -0.05, 0)); // valve block
-  const heads: Record<Head, { g: THREE.Group; fingers: THREE.Object3D[]; target: number }> = { A: null!, B: null! };
+  interface HeadView { g: THREE.Group; fingers: THREE.Object3D[]; target: number; swivel: number; swivelTo: number }
+  const heads: Record<Head, HeadView> = { A: null!, B: null! };
   for (const h of ['A', 'B'] as Head[]) {
     const g = new THREE.Group();
     g.position.z = h === 'A' ? HEAD_DZ : -HEAD_DZ;
@@ -251,19 +288,21 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
     g.add(at(box(0.07, 0.04, 0.05, std(h === 'A' ? 0x3f6aa1 : 0x4b5563, 0.3, 0.45)), 0, -0.11, 0));
     g.add(at(box(0.2, 0.012, 0.03, M.alu), 0, -0.136, 0)); // finger rail
     const fingers = [-1, 1].map(s => { const f = new THREE.Group(); f.add(at(box(0.012, 0.06, 0.03, M.aluDark), 0, -0.171, 0)); f.add(at(box(0.004, 0.012, 0.028, M.rubber), -s * 0.008, -0.195, 0)); f.position.x = s * 0.115; g.add(f); return f; });
-    heads[h] = { g, fingers, target: 0.115 };
+    heads[h] = { g, fingers, target: 0.115, swivel: 0, swivelTo: 0 };
   }
   shadowify(gripper);
   const sh = () => arm.shoulderY;
   const flangePose = (p: Pose): Pose => (ROBOT.flip ? [p[0], p[1], p[2], -(p[3] ?? 0), (p[4] ?? 0) + Math.PI] : p);
-  const idle: Pose = [-Math.PI / 2, TUCK, SAFE - sh(), 0, 0];
+  const idle: Pose = [Math.PI / 2, TUCK, SAFE - sh(), 0, Math.PI];
   upgradeArm(scene, arm, idle, ROBOT.model);
-  if (ROBOT.baseYaw || ROBOT.flip) {
+  {
     const ur = arm.ur!, yaw = deg2rad(ROBOT.baseYaw);
-    ur.root.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), yaw);
-    ur.root.updateMatrixWorld(true);
-    ur.rootM.copy(ur.root.matrixWorld);
-    ur.q[0] -= yaw;
+    if (yaw) {
+      ur.root.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), yaw);
+      ur.root.updateMatrixWorld(true);
+      ur.rootM.copy(ur.root.matrixWorld);
+      ur.q[0] -= yaw;
+    }
     if (ROBOT.flip) {
       const adapter = arm.mount.parent!, flip = new THREE.Object3D();
       flip.rotation.y = Math.PI;
@@ -286,38 +325,44 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
     q[0] += k; q[4] += k;
     return q;
   };
-  /** Board-holding point of a station for head h, `dy` above it (the box: the slot of its next board). */
-  function stationTarget(s: Station) {
-    if (s.at !== 'box') return stationPoint(s);
-    const p = core.pairs[s.pair], deg = S.deg[s.pair], u = (S.box.u0 + S.box.u1) / 2;
-    const w = sizeOf(p.product!.id)[1];
-    return { deg, u, ...along(deg, S.a - slotZ(p.boxFill % BOX_SLOTS), u, S.box.floor + w / 2 + BOX_DROP) };
-  }
-  /** Tool down, head h over the point; the boards' long side along the post (tangent). */
+  const sizeOf = (id: keyof typeof PRODUCTS) => PRODUCTS[id].size;
+  /** Tool down, head h over the station's point, `dy` above where the board rests (in the box: standing in its slot). */
   function headPose(s: Station, h: Head, dy: number): Pose {
-    const p = stationTarget(s), phi = deg2rad(p.deg);
-    if (s.at === 'box') {
-      // tool level, pointing out of the cell: head A (the lower one) puts the board into the slot
-      const ex = Math.cos(phi), ez = -Math.sin(phi);
-      const f = poseAt(arm, p.x - ex * GRIP_D, p.z - ez * GRIP_D, p.y + HEAD_DZ + dy);
-      return [f[0], f[1], f[2], Math.PI / 2, wrapNear(phi - Math.PI / 2, f[0] - Math.PI / 2)];
-    }
-    const psi = phi + Math.PI / 2; // head A on the outer side, the boards' long side along the post
-    const sz = h === 'A' ? HEAD_DZ : -HEAD_DZ, ox = Math.sin(psi) * sz, oz = Math.cos(psi) * sz;
-    const f = poseAt(arm, p.x - ox, p.z - oz, p.y + GRIP_D + dy);
-    return [f[0], f[1], f[2], 0, wrapNear(psi, f[0] + Math.PI / 2)];
+    const p = stationPoint(s), sz = h === 'A' ? HEAD_DZ : -HEAD_DZ, ox = Math.sin(p.psi) * sz, oz = Math.cos(p.psi) * sz;
+    const w = sizeOf(core.pairs[s.pair].product!.id)[1];
+    const y = s.at === 'box' ? p.y + w + UPRIGHT_TOP + dy : p.y + GRIP_D + dy;
+    const f = poseAt(arm, p.x - ox, p.z - oz, y);
+    return [f[0], f[1], f[2], 0, wrapNear(p.psi, f[0] + Math.PI / 2)];
   }
-  const travelTilt = (t: number) => (t > 1 ? t - ROBOT.dip : t);
   const reach = (a: Pose, b: Pose) => Math.hypot(b[1] - a[1], b[2] - a[2]);
   const actor = { seq: [] as Step[], pose: idle.slice() };
+  /**
+   * Pull in (straight up to the safe height, then in), turn, reach out (at the safe height, then straight down): the
+   * tool never passes low over a machine. Each move takes as long as the straight one of the scenario table
+   * (logic.ts, travelTime), split between its two legs.
+   */
+  const safeY = () => SAFE - sh();
+  function legs(from: () => Pose, mid: (a: Pose) => Pose, to: (a: Pose) => Pose, base: number, ready = false): Step[] {
+    let total = 0, frac = 0;
+    return [
+      { toFn: () => mid(from()), durFn: a => {
+        const m = mid(a), b = to(a), up = Math.abs(m[2] - a[2]) + Math.abs(m[1] - a[1]), rest = Math.abs(b[2] - m[2]) + Math.abs(b[1] - m[1]);
+        total = MOVE * (base + reach(a, b) * 1.5); frac = up + rest > 1e-9 ? up / (up + rest) : 0.5;
+        return total * frac;
+      } },
+      { toFn: () => to(actor.pose), durFn: () => total * (1 - frac), ready },
+    ];
+  }
+  const cur = () => actor.pose.slice();
+  const retract = (ready = false) => legs(cur, a => [a[0], a[1], Math.max(a[2], safeY()), 0, a[4]], a => [a[0], TUCK, Math.max(a[2], safeY()), 0, a[4]], 0.25, ready);
   const travel = (target: Pose): Step[] => [
-    { toFn: () => { const c = actor.pose; return [c[0], TUCK, Math.max(c[2], SAFE - sh()), travelTilt(c[3]), c[3] > 1 ? c[0] - Math.PI / 2 : c[4]]; }, durFn: (a, b) => MOVE * (0.25 + reach(a, b) * 1.5) },
-    { toFn: () => { const t = near(target)(); return [t[0], TUCK, SAFE - sh(), travelTilt(t[3]), t[3] > 1 ? t[0] - Math.PI / 2 : t[4]]; }, durFn: (a, b) => MOVE * (0.3 + Math.max(Math.abs(b[0] - a[0]) * 0.4, Math.abs(b[4] - a[4] - (b[0] - a[0])) * 0.3)) },
-    { toFn: near(target), durFn: (a, b) => MOVE * (0.3 + reach(a, b) * 1.5) },
+    ...retract(),
+    { toFn: () => { const t = near(target)(); return [t[0], TUCK, safeY(), 0, t[4]]; }, durFn: (a, b) => MOVE * (0.3 + Math.max(Math.abs(b[0] - a[0]) * 0.4, Math.abs(b[4] - a[4] - (b[0] - a[0])) * 0.3)) },
+    ...legs(cur, a => { const t = near(target)(); return [t[0], t[1], Math.max(a[2], t[2]), 0, t[4]]; }, () => near(target)(), 0.3),
   ];
   const dwell = (dur: number): Step => ({ toFn: () => actor.pose.slice(), dur });
   const ABOVE = 0.12;
-  /** Where the tool is now (the station and the head), to skip the pull-in between two steps at the same station. */
+  /** Where the tool is now (the station), to skip the pull-in between two steps at the same station. */
   let at_: { key: string } | null = null;
   const keyOf = (s: Station) => `${s.pair}:${s.at}`;
   const fingerOpen = (h: Head) => { heads[h].target = 0.115; };
@@ -327,30 +372,30 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
   function stepsOf(op: Op): Step[] {
     const s = op.st, h = op.head, same = at_?.key === keyOf(s), out: Step[] = [];
     const aboveP = () => headPose(s, h, op.kind === 'drop' ? 0.1 : ABOVE);
+    if (op.kind === 'boxPut') out.push({ fn: () => { heads[h].swivelTo = 1; } });
     out.push(...(same ? [{ toFn: () => near(aboveP())(), dur: MOVE * 0.35 }] : travel(aboveP())));
     out.push({ fn: () => { at_ = { key: keyOf(s) }; } });
     if (op.kind === 'wait') { out.push({ until: op.until! }); return out; }
     if (op.until) out.push({ until: op.until });
     if (op.kind === 'pick') {
       out.push({ fn: () => fingerOpen(h) });
-      out.push({ toFn: () => near(headPose(s, h, 0.002))(), dur: MOVE * 0.45 });
+      out.push({ toFn: () => near(headPose(s, h, SET))(), dur: MOVE * 0.45 });
       out.push({ fn: () => { op.eff(); fingerClose(h); sync(); } }, dwell(0.25));
     } else if (op.kind === 'drop') {
       out.push({ fn: () => { fingerOpen(h); op.eff(); sync(); } }, dwell(0.25));
     } else {
-      out.push({ toFn: () => near(headPose(s, h, 0.004))(), dur: MOVE * 0.45 });
-      out.push({ fn: () => { fingerOpen(h); op.eff(); sync(); } }, dwell(0.25));
+      out.push({ toFn: () => near(headPose(s, h, SET))(), dur: MOVE * 0.45 });
+      out.push({ fn: () => { fingerOpen(h); op.eff(); heads[h].swivel = heads[h].swivelTo = 0; sync(); } }, dwell(0.25));
     }
     out.push({ toFn: () => near(aboveP())(), dur: MOVE * 0.4 });
     return out;
   }
-  const home = (): Step[] => [{ toFn: () => { const c = actor.pose; return [c[0], TUCK, Math.max(c[2], SAFE - sh()), travelTilt(c[3]), c[3] > 1 ? c[0] - Math.PI / 2 : c[4]]; }, durFn: (a, b) => MOVE * (0.25 + reach(a, b) * 1.5), ready: true }];
+  const home = (): Step[] => retract(true);
 
   // ---------- boards ----------
   const boardGeo = new Map<string, THREE.BufferGeometry>();
   const pcb = std(0x1f6f3a, 0.1, 0.55), conn = std(0xeadfc8, 0.05, 0.6), chip = std(0x15171b, 0.2, 0.45), brown = std(0x7a4b2a, 0.1, 0.6);
   const tagMats = new Map<number, THREE.Material>();
-  const sizeOf = (id: keyof typeof PRODUCTS) => PRODUCTS[id].size;
   /** One cut board (piece) of a product, long side along x, centred, lying flat. */
   function pieceMesh(u: Unit) {
     const [l, w] = sizeOf(u.product), pl = l / u.n, key = `${pl.toFixed(4)}x${w}`;
@@ -371,11 +416,11 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
   function carriedLen(u: Unit, k: number) { return (sizeOf(u.product)[0] / u.n) * k; }
   const views = new Map<number, { u: Unit; pieces: THREE.Group[]; loc: string[] }>();
   const dropping: { g: THREE.Object3D; t: number }[] = [];
-  /** Place every board where the model says it is (called after each gripper action and every frame for the trays). */
+  /** Place every board where the model says it is (called after each gripper action). */
   function sync() {
     const live = new Set(core.units.map(u => u.id));
     for (const [id, v] of views) if (!live.has(id)) {
-      v.pieces.forEach((g, i) => { if (v.loc[i] === 'nok' || v.u.loc[i] === 'nok') dropping.push({ g, t: 0 }); else scene.remove(g); });
+      v.pieces.forEach((g, i) => { if (v.u.loc[i] === 'nok') dropping.push({ g, t: 0 }); else scene.remove(g); });
       views.delete(id);
     }
     for (const u of core.units) {
@@ -383,68 +428,91 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
       if (!v) { v = { u, pieces: Array.from({ length: u.n }, () => pieceMesh(u)), loc: Array(u.n).fill('') }; views.set(u.id, v); }
       const view = v;
       u.loc.forEach((loc, i) => {
-        const g = view.pieces[i], key = loc === 'box' ? `box${u.slot[i]}` : loc;
-        if (view.loc[i] === key && loc !== 'router' && loc !== 'ict') return;
+        const key = loc === 'box' ? `box${u.slot[i]}` : loc;
+        if (view.loc[i] === key && loc !== 'router') return;
         view.loc[i] = key;
-        placePiece(u, i, g);
+        placePiece(u, i, view.pieces[i]);
       });
     }
   }
+  /** Where the pieces of a unit lie side by side along x: piece i among those with it (same slot, same head). */
+  const sideBy = (idx: number[], i: number, pl: number) => (idx.indexOf(i) - (idx.length - 1) / 2) * pl;
   function placePiece(u: Unit, i: number, g: THREE.Group) {
-    const loc = u.loc[i], [l] = sizeOf(u.product), pl = l / u.n;
+    const loc = u.loc[i], [l, w] = sizeOf(u.product), pl = l / u.n;
     if (loc === 'A' || loc === 'B') {
-      const c = core.held[loc]!, j = c.idx.indexOf(i), k = c.idx.length;
+      const c = core.held[loc]!;
       heads[loc].g.add(g);
-      g.position.set((j - (k - 1) / 2) * pl, -GRIP_D, 0);
-      g.rotation.set(0, 0, 0);
+      g.userData.held = { x: sideBy(c.idx, i, pl), w };
+      poseHeld(loc, g);
       return;
     }
     if (g.parent !== scene) scene.attach(g);
+    g.userData.held = null;
+    g.rotation.order = 'YXZ';
     if (loc === 'box') {
-      const deg = S.deg[u.pair], w = sizeOf(u.product)[1], uu = (S.box.u0 + S.box.u1) / 2;
-      const p = along(deg, S.a - slotZ(u.slot[i]), uu, S.box.floor + w / 2 + 0.001);
-      g.position.set(p.x, p.y, p.z);
-      g.rotation.set(0, 0, 0); g.rotation.order = 'YXZ'; g.rotation.y = deg2rad(deg) - Math.PI / 2; g.rotation.x = Math.PI / 2;
+      const sp = slotPlace(u.slot[i]), F = FACES[u.pair], p = facePoint(u.pair, sp.s, sp.dd, L.box.rim - L.box.floorDepth + w / 2 + 0.001);
+      const same = u.loc.map((x, k) => (x === 'box' && u.slot[k] === u.slot[i] ? k : -1)).filter(k => k >= 0), off = sideBy(same, i, pl);
+      const psi = Math.atan2(F.n[0], F.n[1]);
+      g.position.set(p.x + Math.cos(psi) * off, p.y, p.z - Math.sin(psi) * off);
+      g.rotation.set(Math.PI / 2, psi, 0);
       return;
     }
     if (loc === 'nok') { g.visible = false; return; }
-    const st = stationPoint({ pair: u.pair, at: loc === 'ict' ? 'ict' : loc === 'router' ? 'router' : 'mag' });
-    const deg = st.deg, phi = deg2rad(deg), tx = -Math.sin(phi), tz = -Math.cos(phi);
-    const cutGap = u.cut ? 0.004 : 0;
-    const off = (i - (u.n - 1) / 2) * (pl + cutGap);
-    let x = st.x + tx * off, z = st.z + tz * off, y = st.y;
-    if (loc === 'router') { const d = trayIn[u.pair]; x += Math.cos(phi) * d; z += -Math.sin(phi) * d; }
-    if (loc === 'ict') y -= 0.003;
+    const st = stationPoint({ pair: u.pair, at: loc === 'ict' ? 'ict' : loc === 'router' ? 'router' : 'mag', k: u.tray }), F = FACES[u.pair];
+    const off = (i - (u.n - 1) / 2) * (pl + (u.cut ? 0.004 : 0)), ex = Math.cos(st.psi), ez = -Math.sin(st.psi);
+    let x = st.x + ex * off, z = st.z + ez * off, y = st.y;
+    if (loc === 'router') { const d = trayIn[u.pair][u.tray]; x += F.n[0] * d; z += F.n[1] * d; }
+    if (loc === 'ict') y -= SET;
     g.position.set(x, y, z);
-    g.rotation.order = 'YXZ'; g.rotation.set(0, deg2rad(deg) + Math.PI / 2, 0);
+    g.rotation.set(0, st.psi, 0);
+  }
+  /** A held piece: flat under the head, or turned upright by the head's swivel (its top edge UPRIGHT_TOP under the flange). */
+  function poseHeld(h: Head, g: THREE.Object3D) {
+    const d = g.userData.held as { x: number; w: number }, s = heads[h].swivel;
+    g.position.set(d.x, -(GRIP_D + (UPRIGHT_TOP + d.w / 2 - GRIP_D) * s), 0);
+    g.rotation.set((s * Math.PI) / 2, 0, 0);
   }
   /** How far each Router tray has slid into its machine (m). */
-  const trayIn = [0, 0, 0];
-  const TRAY_RUN = 0.55, TRAY_T = 1.4;
+  const trayIn = [0, 1, 2].map(() => [0, 0]);
+  const TRAY_T = 1.4;
 
   // ---------- collision check ----------
   let cageOn = true;
   const _a = new THREE.Vector3(), _b = new THREE.Vector3();
-  /** The gripper as capsules: the bar, each head with its fingers (and what it holds). */
+  /** The gripper as capsules: the bar, each head with its fingers, and the edges of the boards it holds. */
   function toolCapsules(): Capsule[] {
     gripper.updateWorldMatrix(true, true);
     const cap = (o: THREE.Object3D, a: [number, number, number], b: [number, number, number], r: number): Capsule => ({ a: o.localToWorld(_a.set(...a)).clone(), b: o.localToWorld(_b.set(...b)).clone(), r, link: 7 });
     const out = [cap(gripper, [0, -0.065, -0.13], [0, -0.065, 0.13], 0.045)];
     for (const h of ['A', 'B'] as Head[]) {
-      const c = core.held[h], half = c ? carriedLen(c.u, c.idx.length) / 2 + 0.004 : 0.115;
+      const c = core.held[h], half = c ? carriedLen(c.u, c.idx.length) / 2 + 0.004 : heads[h].target;
       out.push(cap(heads[h].g, [-half, -0.175, 0], [half, -0.175, 0], 0.022));
+      if (!c) continue;
+      const w = sizeOf(c.u.product)[1], hl = half - 0.006;
+      if (heads[h].swivel > 0.5) {
+        const top = -UPRIGHT_TOP, bot = top - w;
+        out.push(cap(heads[h].g, [-hl, bot, 0], [hl, bot, 0], 0.002), cap(heads[h].g, [-hl, top, 0], [-hl, bot, 0], 0.002), cap(heads[h].g, [hl, top, 0], [hl, bot, 0], 0.002));
+      } else for (const z of [-w / 2, w / 2]) out.push(cap(heads[h].g, [-hl, -GRIP_D, z], [hl, -GRIP_D, z], 0.002));
     }
     return out;
   }
   const LINK = ['base', 'coluna', 'braço', 'cotovelo', 'antebraço', 'punho', 'flange', 'garra'];
   function checkClearance(stats: CellStats) {
     const obs = cageOn ? obstacles : obstacles.filter(o => !cageObstacles.has(o));
-    const c = armClearance(arm, obs);
-    if (c.min < stats.minClear) { stats.minClear = c.min; stats.minClearAt = `${c.name} (${c.part})`; }
-    for (const k of [...linkCapsules(arm, 0), ...toolCapsules()]) for (const o of obs) {
-      const d = capsuleBoxGap(k, o);
-      if (d < stats.minClear) { stats.minClear = d; stats.minClearAt = `${o.name} (${LINK[k.link] ?? 'garra'})`; }
+    // capsules of the links and of the tool against every obstacle; the fine check of the arm (armClearance) only
+    // against the obstacles that are near (the cell has many and the arm is long)
+    const near: Obstacle[] = [], tc = [...linkCapsules(arm, 0), ...toolCapsules()];
+    for (const o of obs) {
+      let g = Infinity;
+      for (const k of tc) {
+        const d = capsuleBoxGap(k, o);
+        if (d < g) g = d;
+        if (d < stats.minClear) { stats.minClear = d; stats.minClearAt = `${o.name} (${LINK[k.link] ?? 'garra'})`; }
+      }
+      if (g < 0.3) near.push(o);
     }
+    const c = armClearance(arm, near);
+    if (c.min < stats.minClear) { stats.minClear = c.min; stats.minClearAt = `${c.name} (${c.part})`; }
     const caps = linkCapsules(arm, 0.005);
     for (const a of caps) for (const b of caps) if (b.link - a.link >= 3) {
       const d = capsuleGap(a, b);
@@ -454,13 +522,13 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
 
   // ---------- state, statistics ----------
   const newStats = (): CellStats => ({
-    t: 0, robotT: 0, waitT: 0, maxIkErr: 0, minClear: Infinity, minClearAt: '',
+    t: 0, robotT: 0, waitT: 0, maxIkErr: 0, minClear: Infinity, minClearAt: '', qMin: Array(6).fill(Infinity), qMax: Array(6).fill(-Infinity),
     mark: { boards: core.pairs.map(p => p.boards), ict: core.pairs.map(p => p.ict.runT), router: core.pairs.map(p => p.router.runT), nok: core.pairs.map(p => p.nok) },
   });
   let stats = newStats();
   let job: Job | null = null, waiting = false;
 
-  /** The next board on each loader: the product of its pair (none when the pair is off). */
+  /** The next board on each nest: the product of its pair (none when the pair is off). */
   function drawNext() {
     nextBoard.forEach((nb, i) => {
       nb.clear();
@@ -495,24 +563,36 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
     runSeq(actor, dt);
     solve(arm, actor.pose);
     const err = urTrack(arm, flangePose(actor.pose), IK_ITERS ?? ROBOT.iters);
-    if (stats.t > 3 && busy) stats.maxIkErr = Math.max(stats.maxIkErr, err);
-    for (const h of ['A', 'B'] as Head[]) heads[h].fingers.forEach((f, i) => { const to = (i ? 1 : -1) * heads[h].target; f.position.x += (to - f.position.x) * Math.min(1, dt * 14); });
+    if (stats.t > 3 && busy) {
+      stats.maxIkErr = Math.max(stats.maxIkErr, err);
+      arm.ur!.q.forEach((q, j) => { const d = (q * 180) / Math.PI; stats.qMin[j] = Math.min(stats.qMin[j], d); stats.qMax[j] = Math.max(stats.qMax[j], d); });
+    }
+    for (const h of ['A', 'B'] as Head[]) {
+      const hv = heads[h];
+      hv.fingers.forEach((f, i) => { const to = (i ? 1 : -1) * hv.target; f.position.x += (to - f.position.x) * Math.min(1, dt * 14); });
+      if (hv.swivel !== hv.swivelTo) {
+        hv.swivel = hv.swivelTo > hv.swivel ? Math.min(hv.swivelTo, hv.swivel + dt / 0.6) : Math.max(hv.swivelTo, hv.swivel - dt / 0.6);
+        for (const g of hv.g.children) if (g.userData.held) poseHeld(h, g);
+      }
+    }
     arm.ledMat.emissive.setHex(busy ? LED.run : LED.wait);
     // machines: ICT covers, Router trays, lamps (steady: green running, amber waiting for the robot)
     core.pairs.forEach((p, i) => {
-      const ict = icts[i], cov = ict.cover, closed = p.ict.state === 'run';
-      const zTo = closed ? -L.ict.jigIn : -0.55;
-      cov.position.z += (zTo - cov.position.z) * Math.min(1, dt * 4);
+      const ict = icts[i], closed = p.ict.state === 'run';
+      const zTo = ict.kit.sg * (closed ? COVER.shut : COVER.open);
+      ict.cover.position.z += (zTo - ict.cover.position.z) * Math.min(1, dt * 4);
       ict.lamps[0].emissiveIntensity = closed ? 1.4 : 0.05;
       ict.lamps[1].emissiveIntensity = p.product && p.ict.state === 'done' ? 1.4 : 0.05;
-      const r = p.router, rv = routers[i];
-      const inside = r.state === 'run' && r.t > 0.3 && r.dur - r.t > TRAY_T;
-      trayIn[i] = Math.max(0, Math.min(TRAY_RUN, trayIn[i] + (inside ? 1 : -1) * (TRAY_RUN / TRAY_T) * dt));
-      rv.tray.position.z = L.router.trayOut / 2 - trayIn[i];
-      rv.lamps[0].emissiveIntensity = r.state === 'run' ? 1.4 : 0.05;
-      rv.lamps[1].emissiveIntensity = p.product && r.state === 'done' ? 1.4 : 0.05;
-      if (r.unit) r.unit.loc.forEach((l, k) => { if (l === 'router') placePiece(r.unit!, k, views.get(r.unit!.id)?.pieces[k] ?? new THREE.Group()); });
-      if (p.ict.unit) p.ict.unit.loc.forEach((l, k) => { if (l === 'ict') { const g = views.get(p.ict.unit!.id)?.pieces[k]; if (g) g.position.y = L.ict.jigY - 0.003; } });
+      const R = p.router, rv = routers[i];
+      R.trays.forEach((tr, k) => {
+        const inside = tr.state === 'run' && tr.t > 0.3 && tr.dur - tr.t > TRAY_T;
+        const was = trayIn[i][k];
+        trayIn[i][k] = Math.max(0, Math.min(L.router.run, was + (inside ? 1 : -1) * (L.router.run / TRAY_T) * dt));
+        rv.trays[k].position.z = rv.kit.sg * (L.router.dd + trayIn[i][k]);
+        if (trayIn[i][k] !== was && tr.unit) tr.unit.loc.forEach((l, n) => { const g = views.get(tr.unit!.id)?.pieces[n]; if (l === 'router' && g) placePiece(tr.unit!, n, g); });
+      });
+      rv.lamps[0].emissiveIntensity = R.trays.some(x => x.state === 'run') ? 1.4 : 0.05;
+      rv.lamps[1].emissiveIntensity = p.product && R.trays.some(x => x.state === 'done') ? 1.4 : 0.05;
     });
     for (const d of dropping.slice()) {
       d.t += dt;
@@ -532,8 +612,8 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
     job = null; at_ = null;
     actor.seq.length = 0; actor.pose = idle.slice();
     arm.ur!.q = q0.slice();
-    trayIn.fill(0);
-    for (const h of ['A', 'B'] as Head[]) heads[h].target = 0.115;
+    trayIn.forEach(t => t.fill(0));
+    for (const h of ['A', 'B'] as Head[]) { heads[h].target = 0.115; heads[h].swivel = heads[h].swivelTo = 0; }
     stats = newStats();
     drawNext();
   }

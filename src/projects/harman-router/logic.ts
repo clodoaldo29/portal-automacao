@@ -1,15 +1,16 @@
 // HARMAN Smart Router · ICT + Router cell: the pure model (no three.js), shared by the 3D page and the scenario table.
 //
-// One robot in the middle of a U serves three pairs, each with one ICT and one Router (SCHUNK depaneler). The supply
-// is at the open side of the U: one post per pair with the magazine loader (it lifts the next board to the top), the
-// output box (boards standing in slots) and a red NOK box. Flow of each board (HARMAN's initial vision document):
-// magazine → ICT (retest by re-seating the board, as many times as allowed) → OK: Router → output box; NOK: NOK box.
-// Boards without an ICT step (LA DCM; Main and Connector of the Toyota TAS 700) go from the magazine straight to the Router.
+// One robot inside a U serves three pairs (HARMAN's initial vision, figure 3): each face of the U holds one pair in the
+// order of its flow — magazine unloader, NOK bin, ICT, Router (SCHUNK SAR-1300, two trays), output box. Flow of each
+// board: magazine → ICT (retest by re-seating the board, as many times as allowed) → OK: Router → output box; NOK: NOK
+// bin. Boards without an ICT step (LA DCM; Main and Connector of the Toyota TAS 700) go from the magazine straight to
+// the Router. The Router cuts on one tray while the robot unloads and loads the other.
 //
 // Times: machine times of HARMAN's line balance sheets (BL-007, BL-009, BL-011, BL-013), per board. A panel with N
 // boards (editable, per product) takes N times as long in the ICT and the Router and gives N boards; the robot carries
 // up to `perTrip` cut boards to the box per trip. The manual times of the sheets are what the robot replaces.
-// PROVISIONAL: failure rates, retest rule, board sizes, the machines' sizes and the robot's move times.
+// PROVISIONAL: failure rates, retest rule, board sizes and the robot's move times. Sizes: the worst case of what is
+// published (see LAYOUT).
 import { createRng, type Rng } from '../../sim/des';
 
 // ---------- products (HARMAN line balance sheets) ----------
@@ -37,7 +38,7 @@ export const PRODUCTS: Record<ProductId, Product> = {
     boards: [{ name: 'R1 Front (9090)', ict: 9.28, router: 6.15 }, { name: 'R1 Main (4010)', ict: 6.89, router: 13.86 }, { name: 'R1 Back (4040)', ict: 4.97, router: 11.3 }] },
   toyota: { id: 'toyota', name: 'Toyota TAS 700', sheet: 'BL-007', target: 67.5, size: [0.17, 0.11], color: 0xdc2626,
     boards: [{ name: 'Main', ict: null, router: 19.0 }, { name: 'Frontal T286', ict: 50.9, router: 24.94 }, { name: 'Conectora', ict: null, router: 17.88 }, { name: 'Frontal T285', ict: 50.9, router: 18.0 }] },
-  ladcm: { id: 'ladcm', name: 'LA DCM', sheet: 'BL-011', target: 86.4, size: [0.2, 0.13], color: 0xd97706,
+  ladcm: { id: 'ladcm', name: 'LA DCM', sheet: 'BL-011', target: 86.4, size: [0.18, 0.13], color: 0xd97706,
     boards: [{ name: 'LA DCM', ict: null, router: 71.5 }] },
 };
 export const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[];
@@ -62,53 +63,98 @@ export const DEFAULT_PARAMS: RouterParams = {
   pairs: ['wcm', 'toyota', 'r1'], firstFail: 0.05, realShare: 0.3, retests: 1,
   cut: { wcm: 1, r1: 1, toyota: 1, ladcm: 1 }, perTrip: 1,
 };
-/** Slots of an output box; when it is full the operator swaps it (outside the cage). */
-export const BOX_SLOTS = 24;
+/** Output box (KLT 600 × 400 with the PCBA insert): two columns side by side along the face, 12 slots each across the
+ *  box's depth; the boards stand in them with the long side along the face. */
+export const BOX_COLS = 2, BOX_PER_COL = 12, BOX_SLOTS = BOX_COLS * BOX_PER_COL;
 
 // ---------- layout (shared with the 3D cell) ----------
 /**
- * Plan angles (degrees, from the east toward the north, as the robot's base turn) and distances from the robot axis.
- * Pairs: 01 on the west side, 02 at the back (north), 03 on the east side; the supply posts close the open side (south).
- * ICT: cabinet 0.75 × 0.70 m with the fixture on top; Router: SCHUNK depaneler 1.33 × 1.30 × 1.87 m with the loading
- * tray in front (estimated from HARMAN's drawing and photos).
+ * The U of HARMAN's initial vision (figure 3): each pair on one face, in the order of its flow — magazine unloader, NOK
+ * bin, ICT, Router, output box. Pair 01 on the west face, pair 02 on the back (north) face, pair 03 on the east face;
+ * the open side of the U (south) is the access, closed by the cage door. Robot axis at the origin (x east, z south).
+ *
+ * WORST CASE of the published sizes (what HARMAN has not confirmed yet):
+ * - ICT Teradyne TestStation LH: 889 × 1105 mm footprint (data sheet, 43.5 × 35 in); fixture top 1.00 m (not published:
+ *   the highest estimate from the photos).
+ * - Router SCHUNK SAR-1300 (both generations): body 1325 wide (+ the older one's 565 mm console, the wider) × 1386 deep
+ *   (the newer one, the deeper) + the double shuttle 730 mm in front (the older one, the longer); 1930 high + 350 stack
+ *   light; trays at 930 mm (the newer one). Two trays side by side: one cuts while the other is unloaded and loaded.
+ * - Magazine unloader (SMT magazine 355 × 320 × 563 mm): 550 × 950 mm; the magazine's elevator pushes the boards out
+ *   at 650 mm (housing 1.25 m high, under the arm's path to the corners of the back face, and off the corner itself,
+ *   where the wrist passes to the back face's box) and a lift raises the next one to the nest at 950 mm.
+ * - Output box: KLT 600 × 400 × 220 mm on a stand, rim at 950 mm, boards standing in the insert's slots.
+ * Each station is described along its face: `w` along the face, `d` from the face line outward, `s`/`dd` of the point
+ * the robot works at.
  */
 export const LAYOUT = {
-  ict: { deg: [230, 75, -20], a: 1.24, w: 0.75, d: 0.7, top: 0.92, jigIn: 0.22, jigY: 0.958 },
-  router: { deg: [182.5, 122.5, 27.5], a: 1.18, w: 1.33, d: 1.3, h: 1.87, trayU: [0.3, -0.3, -0.3], trayOut: 0.42, trayW: 0.5, trayY: 0.95, boardY: 0.968 },
-  supply: { deg: [260, 285, 310], a: 1.0, w: 0.42, d: 0.78,
-    box: { u0: -0.21, u1: 0.08, v0: 0.04, v1: 0.36, floor: 0.735, top: 0.8 },
-    nok: { u0: 0.1, u1: 0.2, v0: 0.06, v1: 0.3, top: 1.06 }, // a tall bin: the gripper bar stays above the loader when it drops
-    mag: { v0: 0.42, v1: 0.76, top: 1.1, pickV: 0.5, boardY: 1.103 } },
+  gap: 0.05,
+  /** Distance from the robot axis to the side face lines and to the back face line. */
+  side: 1.0, back: 1.8,
+  mag: { w: 0.55, d: 0.95, s: 0.275, dd: 0.25, nestY: 0.95, top: 0.93, magH: 0.563, house: [0.56, 0.915] as const, houseS: [0.17, 0.55] as const, houseH: 1.25, feedY: 0.65 },
+  nok: { w: 0.3, d: 0.45, s: 0.15, dd: 0.2, top: 1.05 },
+  ict: { w: 0.889, d: 1.105, top: 0.95, s: 0.4445, dd: 0.3, jigY: 1.0 },
+  router: { body: 1.325, console: 0.565, w: 1.89, shuttle: 0.73, depth: 1.386, h: 1.93, lampH: 0.35, trayS: [0.3625, 0.9625], dd: 0.35, trayW: 0.45, trayL: 0.5, trayY: 0.93, run: 0.85 },
+  box: { w: 0.65, d: 0.45, rim: 0.95, klt: [0.6, 0.4, 0.22] as const, colS: [0.175, 0.475], dd0: 0.39, pitch: 0.03, floorDepth: 0.05 },
 } as const;
-/** The robot's base turn never crosses this angle (rad): the gap between Router 02 and Router 01 (north-west). */
-export const BASE_CUT = (152.5 * Math.PI) / 180;
-export type At = 'mag' | 'ict' | 'router' | 'box' | 'nok';
-export interface Station { pair: number; at: At }
-/** World point (robot axis at the origin; x east, z south, y up) at angle φ (deg), distance r, height y. */
-export const polar = (deg: number, r: number, y: number) => { const a = (deg * Math.PI) / 180; return { x: r * Math.cos(a), y, z: -r * Math.sin(a) }; };
-/** Plan angle of a station's post (deg) and the point where a board is put or taken (box: the box centre). */
+export type At = 'mag' | 'nok' | 'ict' | 'router' | 'box';
+export const STATION_ORDER: At[] = ['mag', 'nok', 'ict', 'router', 'box'];
+/** Where each station starts along its face (m from the face's first end). */
+export const STATION_START: Record<At, number> = (() => {
+  const out = {} as Record<At, number>;
+  let s = 0;
+  for (const at of STATION_ORDER) { out[at] = s; s += LAYOUT[at].w + LAYOUT.gap; }
+  return out;
+})();
+export const FACE_LEN = STATION_START.box + LAYOUT.box.w;
+/** Faces of the U: the first end of the face line (o), the flow direction along it (t) and the outward normal (n). */
+export interface Face { name: string; o: [number, number]; t: [number, number]; n: [number, number] }
+export const FACES: Face[] = [
+  { name: 'oeste', o: [-LAYOUT.side, -LAYOUT.back + LAYOUT.gap], t: [0, 1], n: [-1, 0] },
+  { name: 'fundo', o: [-FACE_LEN / 2, -LAYOUT.back], t: [1, 0], n: [0, -1] },
+  { name: 'leste', o: [LAYOUT.side, -LAYOUT.back + LAYOUT.gap], t: [0, 1], n: [1, 0] },
+];
+/** World point of face `f` at `s` along it and `dd` behind its line, at height y. */
+export function facePoint(f: number, s: number, dd: number, y: number) {
+  const F = FACES[f];
+  return { x: F.o[0] + F.t[0] * s + F.n[0] * dd, y, z: F.o[1] + F.t[1] * s + F.n[1] * dd };
+}
+/** The robot's base turn never crosses this angle (rad): south, the open side of the U. */
+export const BASE_CUT = (270 * Math.PI) / 180;
+/** Station of a pair; `k`: the Router tray (0, 1) or the box slot. */
+export interface Station { pair: number; at: At; k?: number }
+/** Slot n of an output box: its column (along the face) and its depth; each column fills from the outer slot inward,
+ *  so the empty head B (inner side) only passes over slots not filled yet. */
+export function slotPlace(n: number) {
+  const B = LAYOUT.box, col = Math.floor(n / BOX_PER_COL) % BOX_COLS, k = n % BOX_PER_COL;
+  return { s: STATION_START.box + B.colS[col], dd: B.dd0 - k * B.pitch };
+}
+/**
+ * Point where a board is put or taken, and the gripper's yaw there (Ry(ψ): its x along the board's long side, heads A
+ * and B along its z). Everywhere the board's long side runs along the face and head A is the outer one (in the box the
+ * board stands upright, turned by the head's swivel).
+ */
 export function stationPoint(s: Station) {
-  const L = LAYOUT, p = s.pair;
-  if (s.at === 'ict') return { deg: L.ict.deg[p], u: 0, ...polar(L.ict.deg[p], L.ict.a + L.ict.jigIn, L.ict.jigY) };
-  if (s.at === 'router') return { deg: L.router.deg[p], u: L.router.trayU[p], ...along(L.router.deg[p], L.router.a - L.router.trayOut / 2, L.router.trayU[p], L.router.boardY) };
-  const S = L.supply, deg = S.deg[p];
-  if (s.at === 'mag') return { deg, u: 0, ...polar(deg, S.a + S.mag.pickV, S.mag.boardY) };
-  if (s.at === 'box') return { deg, u: (S.box.u0 + S.box.u1) / 2, ...along(deg, S.a + (S.box.v0 + S.box.v1) / 2, (S.box.u0 + S.box.u1) / 2, S.box.top) };
-  return { deg, u: (S.nok.u0 + S.nok.u1) / 2, ...along(deg, S.a + (S.nok.v0 + S.nok.v1) / 2, (S.nok.u0 + S.nok.u1) / 2, S.nok.top) };
+  const L = LAYOUT, F = FACES[s.pair], at = s.at, s0 = STATION_START[at];
+  const flat = Math.atan2(F.n[0], F.n[1]);
+  if (at === 'box') {
+    const sp = slotPlace(s.k ?? 0);
+    return { ...facePoint(s.pair, sp.s, sp.dd, L.box.rim - L.box.floorDepth), psi: flat };
+  }
+  if (at === 'router') return { ...facePoint(s.pair, s0 + L.router.trayS[s.k ?? 0], L.router.dd, L.router.trayY + 0.018), psi: flat };
+  if (at === 'ict') return { ...facePoint(s.pair, s0 + L.ict.s, L.ict.dd, L.ict.jigY), psi: flat };
+  if (at === 'mag') return { ...facePoint(s.pair, s0 + L.mag.s, L.mag.dd, L.mag.nestY), psi: flat };
+  return { ...facePoint(s.pair, s0 + L.nok.s, L.nok.dd, L.nok.top), psi: flat };
 }
-/** Point at distance r along the post direction φ, shifted u sideways (toward larger φ), at height y. */
-export function along(deg: number, r: number, u: number, y: number) {
-  const a = (deg * Math.PI) / 180, ex = Math.cos(a), ez = -Math.sin(a), tx = -Math.sin(a), tz = -Math.cos(a);
-  return { x: ex * r + tx * u, y, z: ez * r + tz * u };
-}
+/** World point (robot axis at the origin) at angle φ (deg, from the east toward the north), distance r, height y. */
+export const polar = (deg: number, r: number, y: number) => { const a = (deg * Math.PI) / 180; return { x: r * Math.cos(a), y, z: -r * Math.sin(a) }; };
 
 // ---------- the cell's state ----------
 export type Loc = 'mag' | 'ict' | 'router' | 'A' | 'B' | 'box' | 'nok';
 export type Head = 'A' | 'B';
 export interface Unit {
   id: number; sn: string; pair: number; type: number; product: ProductId;
-  /** Boards in the panel; where each one is (the same place until the cut) and its slot in the output box. */
-  n: number; loc: Loc[]; slot: number[]; box: number[];
+  /** Boards in the panel; where each one is (the same place until the cut), its box slot, and the Router tray. */
+  n: number; loc: Loc[]; slot: number[]; box: number[]; tray: number;
   defect: boolean; tests: number; pass: boolean | null; cut: boolean;
 }
 export interface Machine {
@@ -116,8 +162,15 @@ export interface Machine {
   /** Since when it waits for the robot (empty, or done), and the time it ran / waited (statistics). */
   since: number; runT: number; waitT: number;
 }
+/** A Router tray: loaded and queued (`wait`), cutting (`run`), cut and back in front (`done`). */
+export interface Tray { unit: Unit | null; state: 'empty' | 'wait' | 'run' | 'done'; t: number; dur: number; since: number }
+export interface RouterState {
+  trays: Tray[];
+  /** Spindle time cutting and idle (statistics); since when it is idle with nothing queued. */
+  runT: number; waitT: number; idleSince: number;
+}
 export interface PairState {
-  i: number; product: Product | null; ict: Machine; router: Machine;
+  i: number; product: Product | null; ict: Machine; router: RouterState;
   /** Next board type the Router expects (index in the product's sequence), and ICT boards fed so far. */
   rptr: number; iptr: number;
   boards: number; nok: number; firstTests: number; firstFails: number; retests: number; recovered: number;
@@ -126,8 +179,8 @@ export interface PairState {
 }
 export interface Op {
   st: Station;
-  /** pick / place with the tool down; boxPut with the tool level (boards stand in the slots); drop into the NOK box;
-   *  wait: stay over the station (head ready) until `until` holds. */
+  /** pick / place: tool down, the board flat; boxPut: tool down, the board turned upright (the head's swivel) into its
+   *  slot; drop into the NOK bin; wait: stay over the station (head ready) until `until` holds. */
   kind: 'pick' | 'place' | 'boxPut' | 'drop' | 'wait';
   head: Head;
   /** Applied when the gripper closes or opens. */
@@ -141,6 +194,7 @@ export const LEAD = 8;
 export interface TraceRow { sn: string; pair: number; board: string; ict: string; dest: 'OK' | 'NOK'; t: number }
 
 const machine = (): Machine => ({ unit: null, state: 'empty', t: 0, dur: 0, since: 0, runT: 0, waitT: 0 });
+const tray = (): Tray => ({ unit: null, state: 'empty', t: 0, dur: 0, since: 0 });
 /** Chance that a good board fails one ICT test by contact, so that the first-test failure rate is `firstFail`. */
 export function contactRate(p: Pick<RouterParams, 'firstFail' | 'realShare'>) {
   const real = p.firstFail * p.realShare;
@@ -155,10 +209,10 @@ export function createCore(params: RouterParams, seed = 11) {
   const rng: Rng = createRng(seed);
   let t = 0, nextId = 0;
   const pairs: PairState[] = params.pairs.map((r, i) => ({
-    i, product: r === 'off' ? null : PRODUCTS[r], ict: machine(), router: machine(), rptr: 0, iptr: 0,
+    i, product: r === 'off' ? null : PRODUCTS[r], ict: machine(), router: { trays: [tray(), tray()], runT: 0, waitT: 0, idleSince: 0 }, rptr: 0, iptr: 0,
     boards: 0, nok: 0, firstTests: 0, firstFails: 0, retests: 0, recovered: 0, boxFill: 0, boxes: 0,
   }));
-  /** Boards in the cell (from the magazine pick until the box is swapped or the NOK box takes them). */
+  /** Boards in the cell (from the magazine pick until the box is swapped or the NOK bin takes them). */
   const units: Unit[] = [];
   const held: Record<Head, { u: Unit; idx: number[] } | null> = { A: null, B: null };
   const trace: TraceRow[] = [];
@@ -171,7 +225,7 @@ export function createCore(params: RouterParams, seed = 11) {
     const n = nOf(p), id = nextId++;
     const u: Unit = {
       id, sn: `HB26-${String(41000 + id).padStart(6, '0')}`, pair: p.i, type, product: p.product!.id, n,
-      loc: Array(n).fill('mag'), slot: Array(n).fill(-1), box: Array(n).fill(-1),
+      loc: Array(n).fill('mag'), slot: Array(n).fill(-1), box: Array(n).fill(-1), tray: -1,
       defect: rng() < params.firstFail * params.realShare, tests: 0, pass: null, cut: false,
     };
     units.push(u);
@@ -179,9 +233,6 @@ export function createCore(params: RouterParams, seed = 11) {
   }
   const grab = (h: Head, u: Unit, idx: number[]) => { idx.forEach(i => { u.loc[i] = h; }); held[h] = { u, idx }; };
   const release = (h: Head) => { const c = held[h]!; held[h] = null; return c; };
-  const startMachine = (m: Machine, u: Unit, dur: number, at: 'ict' | 'router') => {
-    m.unit = u; m.state = 'run'; m.t = 0; m.dur = dur; u.loc.fill(at);
-  };
   const free = (m: Machine) => { m.unit = null; m.state = 'empty'; m.since = t; };
   function finish(u: Unit, dest: 'OK' | 'NOK') {
     const p = pairs[u.pair], b = p.product!.boards[u.type];
@@ -189,81 +240,107 @@ export function createCore(params: RouterParams, seed = 11) {
     if (trace.length > 12) trace.length = 12;
   }
 
-  const op = (pair: number, at: At, kind: Op['kind'], head: Head, eff: () => void): Op => ({ st: { pair, at }, kind, head, eff });
+  const op = (st: Station, kind: Op['kind'], head: Head, eff: () => void): Op => ({ st, kind, head, eff });
   /** Take the next board for the ICT (types in order) or a given Router-only type from the magazine. */
-  const pickMag = (p: PairState, h: Head, type: number | 'ict') => op(p.i, 'mag', 'pick', h, () => {
+  const pickMag = (p: PairState, h: Head, type: number | 'ict') => op({ pair: p.i, at: 'mag' }, 'pick', h, () => {
     const types = ictTypes(p), ty = type === 'ict' ? types[p.iptr++ % types.length] : type;
     const u = newUnit(p, ty);
     grab(h, u, u.loc.map((_, i) => i));
   });
-  const ictTake = (p: PairState, h: Head) => op(p.i, 'ict', 'pick', h, () => { const u = p.ict.unit!; free(p.ict); grab(h, u, u.loc.map((_, i) => i)); });
-  const ictPut = (p: PairState, h: Head) => op(p.i, 'ict', 'place', h, () => {
-    const { u } = release(h), b = p.product!.boards[u.type];
-    startMachine(p.ict, u, b.ict! * u.n, 'ict');
-  });
-  const routerPut = (p: PairState, h: Head) => op(p.i, 'router', 'place', h, () => {
-    const { u } = release(h), b = p.product!.boards[u.type];
-    startMachine(p.router, u, b.router * u.n, 'router');
+  const ictTake = (p: PairState, h: Head) => op({ pair: p.i, at: 'ict' }, 'pick', h, () => { const u = p.ict.unit!; free(p.ict); grab(h, u, u.loc.map((_, i) => i)); });
+  const startIct = (p: PairState, u: Unit) => {
+    const m = p.ict;
+    m.unit = u; m.state = 'run'; m.t = 0; m.dur = p.product!.boards[u.type].ict! * u.n; u.loc.fill('ict');
+  };
+  const ictPut = (p: PairState, h: Head) => op({ pair: p.i, at: 'ict' }, 'place', h, () => startIct(p, release(h).u));
+  const reseatPut = (p: PairState, h: Head) => op({ pair: p.i, at: 'ict' }, 'place', h, () => { startIct(p, release(h).u); p.retests++; });
+  /** Load tray k: it queues for the spindle (it starts at once when the other tray is not cutting). */
+  const routerPut = (p: PairState, k: number, h: Head) => op({ pair: p.i, at: 'router', k }, 'place', h, () => {
+    const { u } = release(h), tr = p.router.trays[k];
+    tr.unit = u; tr.state = 'wait'; tr.t = 0; tr.dur = p.product!.boards[u.type].router * u.n; tr.since = t;
+    u.loc.fill('router'); u.tray = k;
     p.rptr++;
   });
-  /** Take up to perTrip cut boards from the Router tray (the last ones free the tray). */
-  const routerTake = (p: PairState, h: Head, k: number) => op(p.i, 'router', 'pick', h, () => {
-    const u = p.router.unit!, left = u.loc.map((l, i) => (l === 'router' ? i : -1)).filter(i => i >= 0);
-    const idx = left.slice(0, k);
+  /** Take up to perTrip cut boards from tray k (the last ones free it). */
+  const routerTake = (p: PairState, k: number, h: Head, n: number) => op({ pair: p.i, at: 'router', k }, 'pick', h, () => {
+    const tr = p.router.trays[k], u = tr.unit!, left = u.loc.map((l, i) => (l === 'router' ? i : -1)).filter(i => i >= 0);
+    const idx = left.slice(0, n);
     grab(h, u, idx);
-    if (left.length === idx.length) free(p.router);
+    if (left.length === idx.length) { tr.unit = null; tr.state = 'empty'; tr.since = t; }
   });
-  const boxPut = (p: PairState, h: Head) => op(p.i, 'box', 'boxPut', h, () => {
-    const { u, idx } = release(h);
-    for (const i of idx) {
+  /** Into the next free slot (the station carries it, so the 3D page goes to the right one). */
+  const boxPut = (p: PairState, h: Head): Op => {
+    const o = op({ pair: p.i, at: 'box', k: p.boxFill % BOX_SLOTS }, 'boxPut', h, () => {
+      const { u, idx } = release(h);
       if (p.boxFill >= BOX_SLOTS) { p.boxes++; p.boxFill = 0; } // full: the operator swaps it (prune() lets the old one go)
-      u.loc[i] = 'box'; u.slot[i] = p.boxFill++; u.box[i] = p.boxes;
-      p.boards++;
-    }
-    if (u.loc.every(l => l === 'box')) finish(u, 'OK');
-    prune();
-  });
-  const nokDrop = (p: PairState, h: Head) => op(p.i, 'nok', 'drop', h, () => {
+      const slot = p.boxFill++;
+      for (const i of idx) { u.loc[i] = 'box'; u.slot[i] = slot; u.box[i] = p.boxes; p.boards++; }
+      if (u.loc.every(l => l === 'box')) finish(u, 'OK');
+      prune();
+    });
+    return o;
+  };
+  const nokDrop = (p: PairState, h: Head) => op({ pair: p.i, at: 'nok' }, 'drop', h, () => {
     const { u, idx } = release(h);
     idx.forEach(i => { u.loc[i] = 'nok'; });
     p.nok += u.n;
     finish(u, 'NOK');
     prune();
   });
-  /** Boards that left the cell: in the NOK box, or in a box the operator already swapped. */
+  /** Boards that left the cell: in the NOK bin, or in a box the operator already swapped. */
   function prune() {
     for (let k = units.length - 1; k >= 0; k--) {
       const u = units[k], p = pairs[u.pair];
       if (u.loc.every((l, i) => l === 'nok' || (l === 'box' && u.box[i] < p.boxes))) units.splice(k, 1);
     }
   }
-  const reseatPut = (p: PairState, h: Head) => op(p.i, 'ict', 'place', h, () => {
-    const { u } = release(h);
-    startMachine(p.ict, u, p.product!.boards[u.type].ict! * u.n, 'ict');
-    p.retests++;
-  });
-  const waitAt = (p: PairState, at: At, head: Head, until: () => boolean): Op => ({ st: { pair: p.i, at }, kind: 'wait', head, until, eff: () => {} });
+  const waitAt = (st: Station, head: Head, until: () => boolean): Op => ({ st, kind: 'wait', head, until, eff: () => {} });
+
+  // ---------- Router trays ----------
+  const trayLeft = (tr: Tray) => (tr.state === 'run' ? tr.dur - tr.t : tr.state === 'wait' ? tr.dur : 0);
+  /** Tray to serve next: a cut one (the longest waiting), else an empty one, else the one that frees first. */
+  function chooseTray(p: PairState) {
+    const T = p.router.trays, idx = [0, 1];
+    const done = idx.filter(k => T[k].state === 'done').sort((a, b) => T[a].since - T[b].since);
+    if (done.length) return done[0];
+    const empty = idx.find(k => T[k].state === 'empty');
+    if (empty !== undefined) return empty;
+    return idx.sort((a, b) => trayLeft(T[a]) + (T[a].state === 'wait' ? 1e6 : 0) - (trayLeft(T[b]) + (T[b].state === 'wait' ? 1e6 : 0)))[0];
+  }
+  const trayFree = (tr: Tray) => tr.state === 'empty' || tr.state === 'done';
+  /**
+   * How long the Router has waited for the robot (s; negative: in how many seconds it will). The spindle waits when no
+   * tray is queued and the cutting one finishes; with a tray queued nothing is urgent.
+   */
+  function routerWait(p: PairState) {
+    const T = p.router.trays, run = T.find(x => x.state === 'run'), queued = T.find(x => x.state === 'wait');
+    if (!T.some(trayFree)) return -Infinity;
+    if (queued) return -((run ? trayLeft(run) : 0) + queued.dur);
+    if (run) return -trayLeft(run);
+    return t - p.router.idleSince;
+  }
 
   // ---------- jobs: decided step by step (each step sees what the previous ones did) ----------
   const perTrip = () => Math.max(1, Math.round(params.perTrip));
-  /** Holding the board for the Router (head h): wait for the Router, empty it (box trips while more boards are left
-   *  than the gripper takes), load it, and take the last cut boards to the box. */
+  /** Holding the board for the Router (head h): wait for a tray, empty it (box trips while more boards are left than
+   *  the gripper takes), load it, and take the last cut boards to the box. */
   function* toRouter(p: PairState, h: Head): Job {
-    yield waitAt(p, 'router', 'A', () => p.router.state !== 'run');
+    const k = chooseTray(p), tr = p.router.trays[k], st: Station = { pair: p.i, at: 'router', k };
+    yield waitAt(st, 'A', () => trayFree(tr));
     let carry = false;
-    while (p.router.state === 'done') {
-      yield routerTake(p, 'A', perTrip());
+    while (tr.state === 'done') {
+      yield routerTake(p, k, 'A', perTrip());
       carry = true;
-      if (p.router.state === 'done') { yield boxPut(p, 'A'); carry = false; }
+      if (tr.state === 'done') { yield boxPut(p, 'A'); carry = false; }
     }
-    yield routerPut(p, h);
+    yield routerPut(p, k, h);
     if (carry) yield boxPut(p, 'A');
   }
   /** Next ICT board from the magazine, swap it with the tested one (retest or NOK on a failure), then the Router. */
   function* chain(p: PairState): Job {
     yield pickMag(p, 'A', 'ict');
     for (;;) {
-      yield waitAt(p, 'ict', 'B', () => p.ict.state === 'done');
+      yield waitAt({ pair: p.i, at: 'ict' }, 'B', () => p.ict.state === 'done');
       const u = p.ict.unit!;
       if (u.pass) break;
       yield ictTake(p, 'B');
@@ -277,8 +354,9 @@ export function createCore(params: RouterParams, seed = 11) {
     yield* toRouter(p, 'B');
   }
   function* direct(p: PairState, type: number): Job { yield pickMag(p, 'B', type); yield* toRouter(p, 'B'); }
-  function* unload(p: PairState): Job {
-    while (p.router.state === 'done') { yield routerTake(p, 'A', perTrip()); yield boxPut(p, 'A'); }
+  function* unload(p: PairState, k: number): Job {
+    const tr = p.router.trays[k];
+    while (tr.state === 'done') { yield routerTake(p, k, 'A', perTrip()); yield boxPut(p, 'A'); }
   }
   function* load(p: PairState): Job { yield pickMag(p, 'A', 'ict'); yield ictPut(p, 'A'); }
   function* fail(p: PairState): Job {
@@ -298,16 +376,19 @@ export function createCore(params: RouterParams, seed = 11) {
     const offer = (score: number, job: () => Job) => { if (!best || score > best.score) best = { score, job }; };
     for (const p of pairs) {
       if (!p.product) continue;
-      const ict = p.ict, rt = p.router, seqB = p.product.boards, hasIct = ictTypes(p).length > 0;
-      const need = seqB[p.rptr % seqB.length], rWait = rt.state === 'run' ? -left(rt) : t - rt.since;
+      const ict = p.ict, seqB = p.product.boards, hasIct = ictTypes(p).length > 0;
+      const need = seqB[p.rptr % seqB.length], rWait = routerWait(p);
+      const done = p.router.trays.map((x, k) => (x.state === 'done' ? k : -1)).filter(k => k >= 0);
+      const unloadScore = done.length ? (t - Math.min(...done.map(k => p.router.trays[k].since))) * 0.5 : -Infinity;
       if (ict.state === 'done' && ict.unit && !ict.unit.pass) offer(t - ict.since + 5, () => fail(p));
       if (need.ict == null) {
         if (rWait > -LEAD) offer(rWait + 1, () => direct(p, p.rptr % seqB.length));
+        else if (done.length) offer(unloadScore, () => unload(p, done[0]));
       } else if (ict.unit && (ict.state === 'run' || ict.unit.pass)) {
         const iWait = ict.state === 'run' ? -left(ict) : t - ict.since;
         if (iWait > -LEAD && rWait > -LEAD) offer(Math.min(iWait, rWait) + 2, () => chain(p));
-        else if (rt.state === 'done') offer(rWait * 0.5, () => unload(p));
-      } else if (rt.state === 'done') offer(rWait * 0.5, () => unload(p));
+        else if (done.length) offer(unloadScore, () => unload(p, done[0]));
+      } else if (done.length) offer(unloadScore, () => unload(p, done[0]));
       if (ict.state === 'empty' && hasIct) offer(t - ict.since, () => load(p));
     }
     return best ? (best as { job: () => Job }).job() : null;
@@ -318,21 +399,31 @@ export function createCore(params: RouterParams, seed = 11) {
     t += dt;
     for (const p of pairs) {
       if (!p.product) continue;
-      for (const [m, kind] of [[p.ict, 'ict'], [p.router, 'router']] as const) {
-        if (m.state === 'run') {
-          m.t += dt; m.runT += dt;
-          if (m.t >= m.dur) {
-            const u = m.unit!;
-            m.state = 'done'; m.since = t;
-            if (kind === 'ict') {
-              const pass = !u.defect && rng() >= contact;
-              u.tests++;
-              if (u.tests === 1) { p.firstTests++; if (!pass) p.firstFails++; } else if (pass) p.recovered++;
-              u.pass = pass;
-            } else u.cut = true;
-          }
-        } else if (kind === 'router' || ictTypes(p).length) m.waitT += dt;
+      const m = p.ict;
+      if (m.state === 'run') {
+        m.t += dt; m.runT += dt;
+        if (m.t >= m.dur) {
+          const u = m.unit!, pass = !u.defect && rng() >= contact;
+          m.state = 'done'; m.since = t;
+          u.tests++;
+          if (u.tests === 1) { p.firstTests++; if (!pass) p.firstFails++; } else if (pass) p.recovered++;
+          u.pass = pass;
+        }
+      } else if (ictTypes(p).length) m.waitT += dt;
+      // Router: one spindle, two trays; a queued tray goes in as soon as the spindle is free
+      const R = p.router;
+      let run = R.trays.find(x => x.state === 'run');
+      if (!run) {
+        const q = R.trays.filter(x => x.state === 'wait').sort((a, b) => a.since - b.since)[0];
+        if (q) { q.state = 'run'; q.t = 0; run = q; }
       }
+      if (run) {
+        run.t += dt; R.runT += dt;
+        if (run.t >= run.dur) {
+          run.state = 'done'; run.since = t; run.unit!.cut = true;
+          if (!R.trays.some(x => x.state === 'wait')) R.idleSince = t;
+        }
+      } else R.waitT += dt;
     }
   }
 
@@ -347,35 +438,32 @@ export type Core = ReturnType<typeof createCore>;
 
 // ---------- robot move times (the scenario table; the 3D page animates the same moves) ----------
 /**
- * How the robot moves, per model: `move` scales every move (from the joint speeds of the data sheets, as on the other
- * HARMAN pages: KUKA KR 10 R1440-2 0.42, UR20 0.8); `tuck` is the tool radius while the base turns, `safe` the flange
- * height then (m above the floor), `shoulder` the planner's shoulder height.
+ * How the robot moves: `move` scales every move (as on the other HARMAN pages: KUKA KR 10 R1440-2 0.42, UR20 0.8);
+ * `tuck` is the tool radius while the base turns, `safe` the flange height then (m above the floor), `shoulder` the
+ * planner's shoulder height (0.74 m above the pedestal).
+ * KUKA KR 20 R3100 (KR IONTEC, 3.1 m): its joint speeds are not published for this model; a long arm turns slower than
+ * the KR CYBERTECH ones → 0.7. PROVISIONAL: real cycle times depend on the programmed speeds and accelerations.
  */
 export interface Motion { move: number; tuck: number; safe: number; shoulder: number }
-/**
- * Robots drawn in the 3D page. `ped`: pedestal height; the planner's shoulder is 0.74 m above it. KUKA KR 6 R1840-2:
- * the joint speeds of its family (KR CYBERTECH nano) with the longer arms → a little slower than the KR 10 (0.45).
- * PROVISIONAL: real cycle times depend on the programmed speeds and accelerations.
- */
-export const ROBOT_IDS = ['kr6', 'ur20'] as const;
-export type RobotId = (typeof ROBOT_IDS)[number];
-export const PEDESTAL: Record<RobotId, number> = { kr6: 0.45, ur20: 0.85 };
+export type RobotId = 'kr20';
+export const PEDESTAL: Record<RobotId, number> = { kr20: 0.8 };
 export const MOTION: Record<RobotId, Motion> = {
-  kr6: { move: 0.45, tuck: 0.62, safe: 1.45, shoulder: PEDESTAL.kr6 + 0.74 },
-  ur20: { move: 0.8, tuck: 0.62, safe: 1.45, shoulder: PEDESTAL.ur20 + 0.74 },
+  kr20: { move: 0.7, tuck: 0.95, safe: 1.9, shoulder: PEDESTAL.kr20 + 0.74 },
 };
-/** Gripper: flange → grip point; how high the tool comes down from; the two heads 0.2 m apart. */
-export const GRIP_D = 0.2, ABOVE = 0.12, HEAD_DZ = 0.1;
+/** Gripper: flange → grip point (a flat board); how high the tool comes down from; the two heads 0.2 m apart; the
+ *  board turned upright hangs from 0.18 m under the flange (its top edge). */
+export const GRIP_D = 0.2, ABOVE = 0.12, HEAD_DZ = 0.1, UPRIGHT_TOP = 0.18;
 /** Pose [φ, r, height above the shoulder] of the flange over a station, ready to come down. */
 export function abovePose(s: Station, m: Motion) {
-  const p = stationPoint(s), tilt = s.at === 'box';
-  const r = Math.hypot(p.x, p.z) - (tilt ? GRIP_D : 0), y = p.y + (tilt ? HEAD_DZ + 0.12 : GRIP_D + ABOVE);
-  return [Math.atan2(-p.z, p.x), r, y - m.shoulder];
+  const p = stationPoint(s), w = 0.13;
+  const y = s.at === 'box' ? p.y + w + UPRIGHT_TOP + ABOVE : p.y + GRIP_D + ABOVE;
+  return [Math.atan2(-p.z, p.x), Math.hypot(p.x, p.z), y - m.shoulder];
 }
 /** Base angle kept inside one turn that never crosses BASE_CUT. */
 export const unwrap = (a: number) => { let x = a; while (x > BASE_CUT) x -= 2 * Math.PI; while (x <= BASE_CUT - 2 * Math.PI) x += 2 * Math.PI; return x; };
-/** Pull in, turn, reach out (the 3D page's travel); nothing when the robot stays at the same station. */
-export function travelTime(a: number[] | null, b: number[], m: Motion) {
+/** Pull in, turn, reach out (the 3D page's travel); a short move at the same station (another tray or slot). */
+export function travelTime(a: number[] | null, b: number[], m: Motion, same = false) {
+  if (same) return m.move * 0.35;
   if (a && Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9 && Math.abs(a[2] - b[2]) < 1e-9) return 0;
   const safe = m.safe - m.shoulder, out = (p: number[]) => Math.hypot(p[1] - m.tuck, p[2] - safe);
   const from = a ?? [b[0], m.tuck, safe];
@@ -384,7 +472,6 @@ export function travelTime(a: number[] | null, b: number[], m: Motion) {
 /** Come down, close or open the fingers, go up (the 3D page's steps). */
 export function actionTime(kind: Op['kind'], m: Motion) {
   const shift = m.move * 0.3; // the other head over the same point
-  if (kind === 'boxPut') return m.move * (0.45 + 0.4) + 0.25 + shift;
   if (kind === 'drop') return m.move * 0.6 + 0.25;
   return m.move * (0.45 + 0.4) + 0.25 + shift;
 }
@@ -401,7 +488,7 @@ export interface ScenarioResult {
  */
 export function runScenario(params: RouterParams, m: Motion, seconds = 3600, warm = 600, dt = 0.05): ScenarioResult {
   const core = createCore(params);
-  let job: Job | null = null, left = 0, cur: Op | null = null, pose: number[] | null = null, busy = 0, waiting = false;
+  let job: Job | null = null, left = 0, cur: Op | null = null, pose: number[] | null = null, busy = 0, waiting = false, key = '';
   const marks = { boards: [0, 0, 0], ict: [0, 0, 0], router: [0, 0, 0], busy: 0 };
   const total = warm + seconds;
   for (let k = 0, n = Math.round(total / dt); k < n; k++) {
@@ -417,9 +504,9 @@ export function runScenario(params: RouterParams, m: Motion, seconds = 3600, war
         const nx = job.next();
         if (nx.done) { job = null; continue; }
         cur = nx.value;
-        const b = abovePose(cur.st, m);
-        left = travelTime(pose, b, m) + (cur.kind === 'wait' ? 0 : actionTime(cur.kind, m));
-        pose = b; waiting = false;
+        const b = abovePose(cur.st, m), k = `${cur.st.pair}:${cur.st.at}`;
+        left = travelTime(pose, b, m, k === key) + (cur.kind === 'wait' ? 0 : actionTime(cur.kind, m));
+        pose = b; key = k; waiting = false;
       }
       if (left <= 1e-9 && cur.until && !cur.until()) { waiting = true; break; }
       const s = Math.min(d, left);
@@ -460,23 +547,29 @@ export function scenarioList(): { label: string; pairs: Recipe[] }[] {
 // ---------- robots and reach ----------
 /** Candidates (data sheets: reach to the wrist centre for KUKA, to the flange for UR). `sim`: drawn in the 3D page. */
 export const CANDIDATES = [
-  { id: 'kr10', name: 'KUKA KR 10 R1440-2', reach: 1.44, payload: 10, kind: 'industrial', sim: false },
-  { id: 'kr8', name: 'KUKA KR 8 R1640-2', reach: 1.64, payload: 8, kind: 'industrial', sim: false },
-  { id: 'kr6', name: 'KUKA KR 6 R1840-2', reach: 1.84, payload: 6, kind: 'industrial', sim: true },
-  { id: 'kr20', name: 'KUKA KR 20 R1810-2', reach: 1.813, payload: 20, kind: 'industrial', sim: false },
+  { id: 'ur30', name: 'UR30', reach: 1.3, payload: 30, kind: 'cobot', sim: false },
+  { id: 'ur20', name: 'UR20', reach: 1.75, payload: 20, kind: 'cobot', sim: false },
+  { id: 'kr6', name: 'KUKA KR 6 R1840-2', reach: 1.84, payload: 6, kind: 'industrial', sim: false },
   { id: 'kr16', name: 'KUKA KR 16 R2010-2', reach: 2.013, payload: 16, kind: 'industrial', sim: false },
-  { id: 'ur10e', name: 'UR10e', reach: 1.3, payload: 12.5, kind: 'cobot', sim: false },
-  { id: 'ur20', name: 'UR20', reach: 1.75, payload: 20, kind: 'cobot', sim: true },
+  { id: 'kr30', name: 'KUKA KR 30 R2100', reach: 2.101, payload: 30, kind: 'industrial', sim: false },
+  { id: 'kr50', name: 'KUKA KR 50 R2500', reach: 2.501, payload: 50, kind: 'industrial', sim: false },
+  { id: 'kr20r3100', name: 'KUKA KR 20 R3100', reach: 3.101, payload: 20, kind: 'industrial', sim: true },
 ] as const;
-/** Farthest point the robot works at (horizontal distance from its axis) and where. */
+/**
+ * Farthest point the flange reaches (horizontal distance from the robot axis; the wrist centre is right above it with
+ * the tool down) and where. Head A (outer) puts the boards in the box; elsewhere head B (inner) also works, with the
+ * flange 0.1 m farther out.
+ */
 export function farthestPoint() {
   let best = { r: 0, where: '' };
   const names: Record<At, string> = { mag: 'pega no magazine', ict: 'dispositivo do ICT', router: 'bandeja da Router', box: 'caixa de saída', nok: 'caixa NOK' };
-  for (let pair = 0; pair < 3; pair++) for (const at of ['mag', 'ict', 'router', 'box', 'nok'] as At[]) {
-    const p = stationPoint({ pair, at });
-    let r = Math.hypot(p.x, p.z);
-    if (at === 'box') r += (LAYOUT.supply.box.v1 - LAYOUT.supply.box.v0) / 2; // the far slots
-    if (r > best.r) best = { r, where: names[at] };
+  for (let pair = 0; pair < 3; pair++) for (const at of STATION_ORDER) {
+    const ks = at === 'router' ? [0, 1] : at === 'box' ? Array.from({ length: BOX_SLOTS }, (_, k) => k) : [0];
+    const n = FACES[pair].n, out = at === 'box' ? -HEAD_DZ : HEAD_DZ;
+    for (const k of ks) {
+      const p = stationPoint({ pair, at, k }), r = Math.hypot(p.x + n[0] * out, p.z + n[1] * out);
+      if (r > best.r) best = { r, where: `${names[at]} do par 0${pair + 1}` };
+    }
   }
   return best;
 }

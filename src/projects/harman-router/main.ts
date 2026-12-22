@@ -1,7 +1,8 @@
 // HARMAN Smart Router: ICT + Router cell in a U, one robot for three pairs (see cell.ts and logic.ts).
 //
-// The 3D cell runs the KUKA KR 6 R1840-2; the scenario table can also use the UR20's move times. ?bench=60 runs 60 simulated minutes at once with the default
-// parameters and publishes window.__routerBench (skips the HDRI).
+// The 3D cell and the scenario table run the KUKA KR 20 R3100 (the only catalogue robot that reaches the worst-case
+// layout from a fixed base). ?bench=60 runs 60 simulated minutes at once with the default parameters and publishes
+// window.__routerBench (skips the HDRI).
 import { pct } from '../../sim/kpi';
 import type { LabelDef } from '../../sim/labels';
 import { createMaterials } from '../../sim/materials';
@@ -13,19 +14,19 @@ import { FONT } from '../memory-flow/config';
 import { bar, num } from '../memory-flow/ui/format';
 import { CAGE, createRouterCell, setIkIters } from './cell';
 import {
-  CANDIDATES, DEFAULT_PARAMS, LAYOUT, MOTION, PRODUCT_IDS, PRODUCTS, farthestPoint, polar, reachVerdict, runScenario, scenarioList,
+  CANDIDATES, DEFAULT_PARAMS, FACE_LEN, LAYOUT, MOTION, PRODUCT_IDS, PRODUCTS, STATION_START, facePoint, farthestPoint, reachVerdict, runScenario, scenarioList,
   type ProductId, type Recipe, type RouterParams,
 } from './logic';
 
-const page = createPage({ stage: { shadowFrustum: { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 60 } }, font: FONT, labelScale: 0.4, labelNear: 1.4 });
+const page = createPage({ stage: { shadowFrustum: { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 60 } }, font: FONT, labelScale: 0.45, labelNear: 1.4 });
 const { stage } = page;
 stage.renderer.toneMappingExposure = 0.95;
 stage.sun.castShadow = false;
 stage.renderer.shadowMap.enabled = false;
 const benchMin = page.num('bench');
 const M = createMaterials();
-const cell = createRouterCell(stage.scene, M, FONT, 'kr6');
-const room = buildRoom(stage.scene, { w: 7.2, d: 6.4, x: 0, z: -0.25, band: 0x006397, name: 'SMART ROUTER · ICT E ROUTER', font: FONT });
+const cell = createRouterCell(stage.scene, M, FONT, 'kr20');
+const room = buildRoom(stage.scene, { w: 9.6, d: 9.0, x: 0, z: -0.7, band: 0x006397, name: 'SMART ROUTER · ICT E ROUTER', font: FONT });
 
 // ---------- parameters ----------
 const PKEY = 'harman-router.params.v1';
@@ -66,8 +67,6 @@ $<HTMLFormElement>('params').addEventListener('submit', e => {
   scenarios();
   $('p-status').textContent = 'Aplicado. A célula recomeçou e a tabela de cenários foi recalculada.';
 });
-const roboSel = $<HTMLSelectElement>('p-robo');
-roboSel.onchange = () => scenarios();
 const cageBtn = $('b-cage');
 cageBtn.onclick = () => { cell.setCage(!cell.cageOn); cageBtn.setAttribute('aria-pressed', String(cell.cageOn)); };
 
@@ -114,7 +113,7 @@ function panel() {
 function scenarios() {
   const body = $<HTMLTableSectionElement>('scen-rows');
   body.replaceChildren();
-  const rid = roboSel.value === 'ur20' ? 'ur20' : 'kr6', m = MOTION[rid], groups = ['Um produto num par', 'O mesmo produto em 2 pares', 'O mesmo produto nos 3 pares', 'Dois produtos', 'Três produtos'];
+  const m = MOTION.kr20, groups = ['Um produto num par', 'O mesmo produto em 2 pares', 'O mesmo produto nos 3 pares', 'Dois produtos', 'Três produtos'];
   scenarioList().forEach((sc, k) => {
     if (k % 4 === 0 && k < 12 || k === 12 || k === 18) {
       const g = body.insertRow(); g.className = 'group'; const c = g.insertCell(); c.colSpan = 3; c.textContent = groups[k < 12 ? k / 4 : k === 12 ? 3 : 4];
@@ -131,7 +130,7 @@ function scenarios() {
     }
     const rc = tr.insertCell(); rc.textContent = pct(r.robot); if (r.robot > 0.85) rc.className = 'short';
   });
-  $('cen-robot').textContent = `(${rid === 'kr6' ? cell.robot.label : 'UR20, tempos estimados'})`;
+  $('cen-robot').textContent = `(${cell.robot.label}, tempos estimados)`;
   $('scen-note').textContent = `Cada cenário roda 1 hora (depois de 10 minutos de aquecimento) com as mesmas decisões do robô da cena 3D e os tempos de movimento dele, sem animação; falhas, retestes, placas por corte e por viagem dos Parâmetros. Verde: atende a meta da planilha; amarelo: abaixo. Robô acima de 85%: ele é o gargalo.`;
 }
 {
@@ -143,34 +142,36 @@ function scenarios() {
     tr.insertCell().textContent = `${vd.margin >= 0 ? '+' : ''}${num(vd.margin, 2)} m`;
     const s = tr.insertCell(); s.textContent = vd.ok; s.className = vd.ok === 'atende' ? 'met' : vd.ok === 'no limite' ? 'short' : 'no';
   }
-  $('reach-note').textContent = `Ponto mais distante do eixo do robô: ${num(need.r, 2)} m (${need.where}). Alcance do catálogo (KUKA até o centro do punho, UR até o flange), na altura do ombro; folga de 0,15 m para as alturas de trabalho. O KR 6 R1840-2 roda a cena 3D: lá a cinemática confirma cada ponto e a folga de colisão. O UR20 alcança, mas com a ferramenta deitada o punho dele fica 16 cm abaixo do flange e bate na mesa da caixa de saída: precisaria de outra caixa ou de outra garra.`;
+  $('reach-note').textContent = `Layout no pior caso das medidas publicadas: cada lado do U tem ${num(FACE_LEN, 2)} m (magazine, NOK, ICT, Router com console e caixa). Ponto mais distante do flange: ${num(need.r, 2)} m do eixo do robô (${need.where}). Alcance do catálogo (KUKA até o centro do punho, UR até o flange), na altura do ombro; folga de 0,15 m para as alturas de trabalho. Nenhum UR alcança com a base fixa. Só o KR 20 R3100 atende; ele roda a cena 3D, que confirma cada ponto e a folga de colisão. Alternativas a estudar: robô sobre 7º eixo (trilho), dois robôs, ou máquinas menores que o pior caso (com o console da Router virado para fora, um KR 50 R2500 já alcança).`;
 }
 scenarios();
 
 // ---------- start ----------
-const P = (deg: number, r: number, y: number) => { const p = polar(deg, r, y); return { x: p.x, y: p.y, z: p.z }; };
+const L = LAYOUT;
 const LABELS: LabelDef[] = [
   ...[0, 1, 2].flatMap(i => [
-    { lines: [`ICT 0${i + 1}`], ...P(LAYOUT.ict.deg[i], LAYOUT.ict.a + 0.35, 1.6) },
-    { lines: [`Router 0${i + 1} · SCHUNK${i === 1 ? ' (nova)' : ''}`], ...P(LAYOUT.router.deg[i], LAYOUT.router.a + 0.6, 2.25) },
-    { lines: [`Abastecimento par 0${i + 1}`, 'magazine · caixa · NOK'], ...P(LAYOUT.supply.deg[i], LAYOUT.supply.a + 0.4, 1.55) },
+    { lines: [`Magazine 0${i + 1}`], ...facePoint(i, STATION_START.mag + L.mag.s, 0.5, 1.6) },
+    { lines: [`NOK 0${i + 1}`], ...facePoint(i, STATION_START.nok + L.nok.s, 0.2, 1.35) },
+    { lines: [`ICT 0${i + 1} · Teradyne`], ...facePoint(i, STATION_START.ict + L.ict.s, 0.6, 1.75) },
+    { lines: [`Router 0${i + 1} · SCHUNK ${i === 1 ? 'nova' : 'antiga'}`, 'duas bandejas'], ...facePoint(i, STATION_START.router + L.router.body / 2, 1.4, 2.35) },
+    { lines: [`Caixa 0${i + 1}`], ...facePoint(i, STATION_START.box + L.box.w / 2, 0.2, 1.3) },
   ]),
-  { lines: [`${cell.robot.label} · garra dupla`], x: 0, y: 2.3, z: 0 },
-  { lines: ['Porta da gaiola'], x: CAGE.xw + 0.85, y: 2.3, z: CAGE.zs },
+  { lines: [`${cell.robot.label} · garra dupla`], x: 0, y: 2.6, z: 0 },
+  { lines: ['Porta da gaiola'], x: 0, y: 2.3, z: CAGE.south },
 ];
 function warm() { for (let i = 0; i < 30 * 30; i++) cell.step(1 / 30); cell.resetStats(); }
 warm(); // 30 s: the machines are already working when the page opens
 page.start({
   first: 'celula',
   views: {
-    celula: { pos: [3.4, 4.6, 5.2], target: [0, 0.8, -0.2] },
-    par1: { pos: [1.0, 2.6, 1.1], target: [-1.5, 0.9, -0.1] },
-    par2: { pos: [0.6, 2.6, 1.0], target: [-0.3, 0.9, -1.5] },
-    par3: { pos: [-1.0, 2.6, 1.1], target: [1.5, 0.9, -0.1] },
-    abast: { pos: [0.2, 2.3, -1.2], target: [0, 0.8, 1.2] },
-    cima: { pos: [0, 10, -0.24], target: [0, 0, -0.25] },
+    celula: { pos: [5.6, 6.4, 7.2], target: [0, 0.8, -0.6] },
+    par1: { pos: [1.4, 3.0, 2.2], target: [-1.8, 0.9, 0.4] },
+    par2: { pos: [0.2, 3.0, 1.6], target: [0, 0.9, -2.3] },
+    par3: { pos: [-1.4, 3.0, 2.2], target: [1.8, 0.9, 0.4] },
+    porta: { pos: [0, 2.1, 4.6], target: [0, 1.0, -0.4] },
+    cima: { pos: [0, 13, -0.69], target: [0, 0, -0.7] },
   },
-  tour: { positions: [[3.4, 4.6, 5.2], [1.0, 2.6, 1.1], [0.6, 2.6, 1.0], [-1.0, 2.6, 1.1], [0.2, 2.3, -1.2]], targets: [[0, 0.8, -0.2], [-1.5, 0.9, -0.1], [-0.3, 0.9, -1.5], [1.5, 0.9, -0.1], [0, 0.8, 1.2]], seconds: 50 },
+  tour: { positions: [[5.6, 6.4, 7.2], [1.4, 3.0, 2.2], [0.2, 3.0, 1.6], [-1.4, 3.0, 2.2], [0, 2.1, 4.6]], targets: [[0, 0.8, -0.6], [-1.8, 0.9, 0.4], [0, 0.9, -2.3], [1.8, 0.9, 0.4], [0, 1.0, -0.4]], seconds: 50 },
   labels: LABELS,
   step: dt => cell.step(dt),
   frame: () => { room.ceiling.visible = stage.camera.position.y < room.h - 0.1; },
@@ -181,11 +182,11 @@ page.start({
 declare global {
   interface Window {
     __router: unknown;
-    __routerBench?: { minutes: number; boards: number[]; units: number[]; nok: number; robotUse: number; maxIkErr: number; minClear: number; minClearAt: string; ms: number };
+    __routerBench?: { minutes: number; boards: number[]; units: number[]; nok: number; robotUse: number; maxIkErr: number; minClear: number; minClearAt: string; qMin: number[]; qMax: number[]; ms: number };
   }
 }
 window.__router = { cell, stage, panel, setIkIters };
-(window as unknown as { __capa: () => void }).__capa = () => { stage.camera.position.set(3.1, 4.1, 4.6); stage.controls.target.set(0, 0.85, -0.3); stage.controls.update(); };
+(window as unknown as { __capa: () => void }).__capa = () => { stage.camera.position.set(5.0, 5.6, 6.4); stage.controls.target.set(0, 0.85, -0.7); stage.controls.update(); };
 if (benchMin) {
   const t0 = performance.now();
   for (let i = 0, n = Math.round(benchMin * 60 * 30); i < n; i++) cell.step(1 / 30);
@@ -196,7 +197,8 @@ if (benchMin) {
     units: core.pairs.map((p, i) => (p.product ? Math.round(((p.boards - s.mark.boards[i]) / p.product.boards.length) * 10) / 10 : 0)),
     nok: core.pairs.reduce((a, p, i) => a + p.nok - s.mark.nok[i], 0),
     robotUse: Math.round((s.robotT / s.t) * 100) / 100,
-    maxIkErr: Math.round(s.maxIkErr * 1e4) / 1e4, minClear: Math.round(s.minClear * 1000) / 1000, minClearAt: s.minClearAt, ms: Math.round(performance.now() - t0),
+    maxIkErr: Math.round(s.maxIkErr * 1e4) / 1e4, minClear: Math.round(s.minClear * 1000) / 1000, minClearAt: s.minClearAt,
+    qMin: s.qMin.map(Math.round), qMax: s.qMax.map(Math.round), ms: Math.round(performance.now() - t0),
   };
 } else {
   useHDRI(stage.renderer, stage.scene, `${import.meta.env.BASE_URL}assets/env/empty_warehouse_01_1k.hdr`).catch(err => console.warn('HDRI not loaded', err));

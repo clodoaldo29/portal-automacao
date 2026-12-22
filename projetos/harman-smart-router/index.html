@@ -26,7 +26,7 @@
         <button id="v-par1" aria-pressed="false" title="Par 01: ICT 01 e Router 01 (lado oeste)">Par 01</button>
         <button id="v-par2" aria-pressed="false" title="Par 02: ICT 02 e Router 02 (fundo do U)">Par 02</button>
         <button id="v-par3" aria-pressed="false" title="Par 03: ICT 03 e Router 03 (lado leste)">Par 03</button>
-        <button id="v-abast" aria-pressed="false" title="Abastecimento na abertura do U: magazines, caixas de saída e caixas NOK">Abastec.</button>
+        <button id="v-porta" aria-pressed="false" title="Vista pela porta, na abertura do U">Porta</button>
         <button id="v-cima" aria-pressed="false" title="Vista superior">De cima</button>
         <button id="v-tour" aria-pressed="false" title="Passeio automático pela cena">Tour</button>
       </div>
@@ -130,14 +130,6 @@
       <form id="params" class="params">
         <p class="warn">Tempos de máquina das planilhas de balanceamento da HARMAN (BL-007, BL-009, BL-011 e BL-013). Taxas de falha, medidas das placas e das máquinas e tempos de movimento do robô são provisórios.</p>
         <fieldset>
-          <legend>Robô</legend>
-          <label>Tabela de cenários<select id="p-robo">
-            <option value="kr6">KUKA KR 6 R1840-2 · industrial, 1,84 m, 6 kg</option>
-            <option value="ur20">UR20 · cobot, 1,75 m, 20 kg (tempos estimados)</option>
-          </select></label>
-          <p class="hint">A cena 3D roda o KR 6. O UR20 entra só na tabela: na caixa de saída o punho dele bate na mesa.</p>
-        </fieldset>
-        <fieldset>
           <legend>Produto de cada par</legend>
           <div class="three-col">
             <label>Par 01<select id="p-pair0"></select></label>
@@ -173,7 +165,7 @@
     </section>
 
     <footer>Arraste para girar · role para zoom · botão direito move<br><br>
-      Smart Router da HARMAN Brazil Automotive: uma célula em U com três pares de ICT e Router (SCHUNK) e um robô no centro. Na abertura do U fica o abastecimento: um posto por par, com o carregador de magazine, a caixa de saída e a caixa NOK; o operador troca magazines e caixas pelo lado de fora. O robô tem garra dupla: leva a próxima placa e retira a testada na mesma visita, e sai antes de a máquina terminar para esperar ao lado dela. Medidas do ICT e das Routers estimadas pelo desenho e pelas fotos do levantamento. Robô industrial KUKA KR 6 R1840-2 (só com a gaiola fechada): medidas dos elos do modelo da RoboDK, forma simplificada. Estudo conceitual. <a href="/">Portal</a></footer>
+      Smart Router da HARMAN Brazil Automotive: uma célula em U com um par por lado (figura 3 da visão inicial), cada um na ordem do fluxo: descarregador de magazine, caixa NOK, ICT, Router e caixa de saída. A Router tem duas bandejas: uma corta enquanto o robô descarrega e carrega a outra. A gaiola NR-12 fecha toda a célula num retângulo, com a porta na abertura do U. Medidas no pior caso do que é publicado: ICT Teradyne TestStation LH 889 × 1105 mm; Router SCHUNK SAR-1300 1890 × 2116 mm com o console e as bandejas; caixa KLT 600 × 400. O robô tem garra dupla: leva a próxima placa e retira a testada na mesma visita. Robô industrial KUKA KR 20 R3100 (só com a gaiola fechada): medidas dos elos do modelo da RoboDK, forma simplificada. Estudo conceitual. <a href="/">Portal</a></footer>
   </aside>
 </div>
 <script type="module" src="/src/projects/harman-router/main.ts"></script>

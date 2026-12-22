@@ -1,39 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CANDIDATES, DEFAULT_PARAMS, LAYOUT, MOTION, PRODUCTS, contactRate, createCore, farthestPoint, pairLimit, polar, reachVerdict,
-  runScenario, scenarioList, type RouterParams,
+  BOX_SLOTS, CANDIDATES, DEFAULT_PARAMS, FACE_LEN, FACES, LAYOUT, MOTION, PEDESTAL, PRODUCTS, STATION_ORDER, STATION_START, contactRate, createCore,
+  facePoint, farthestPoint, pairLimit, reachVerdict, runScenario, scenarioList, slotPlace, stationPoint, type RouterParams,
 } from '../../src/projects/harman-router/logic';
 
 // HARMAN Smart Router: the pure model behind the 3D page and the scenario table.
-// Scenario reference (KUKA KR 6 R1840-2 move times, default failures, 1 board per panel): units per hour after 10 minutes.
+// Scenario reference (KUKA KR 20 R3100 move times, default failures, 1 board per panel): units per hour after 10 minutes.
 // When the cell logic, the layout or the move times change on purpose, re-measure and update in the same commit.
+// Measured 22/12/2026 (U layout, worst-case machine sizes, Routers with two trays).
 const REFERENCE: Record<string, Record<string, number>> = {
-  'WCM BOT · 1 par': { wcm: 121 },
-  'R1 · 1 par': { r1: 88 },
-  'WCM BOT · 2 pares': { wcm: 223 },
-  'R1 · 3 pares': { r1: 107 },
-  'Toyota TAS 700 · 3 pares': { toyota: 81 },
-  'LA DCM · 2 pares': { ladcm: 98 },
-  'WCM BOT + R1 + Toyota TAS 700': { wcm: 92, r1: 51, toyota: 23 },
+  'WCM BOT · 1 par': { wcm: 101 },
+  'R1 · 1 par': { r1: 56 },
+  'WCM BOT · 2 pares': { wcm: 156 },
+  'R1 · 3 pares': { r1: 53 },
+  'Toyota TAS 700 · 3 pares': { toyota: 46 },
+  'LA DCM · 2 pares': { ladcm: 96 },
+  'WCM BOT + R1 + Toyota TAS 700': { wcm: 52, r1: 19, toyota: 15 },
 };
 
-/** Plan footprint of a post: `w` across, from `a` to `a + d` along its angle. */
-function rect(deg: number, a: number, w: number, d: number) {
-  const c = polar(deg, a + d / 2, 0), t = (deg * Math.PI) / 180;
-  const ex = [Math.cos(t), -Math.sin(t)], ez = [-Math.sin(t), -Math.cos(t)];
-  return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([s, k]) => [c.x + ex[0] * s * d / 2 + ez[0] * k * w / 2, c.z + ex[1] * s * d / 2 + ez[1] * k * w / 2]);
+/** Plan footprint (axis-aligned: the faces are) of a part of a station: from s0 to s1 along face f, dd0 to dd1 behind it. */
+function rect(f: number, s0: number, s1: number, dd0: number, dd1: number) {
+  const a = facePoint(f, s0, dd0, 0), b = facePoint(f, s1, dd1, 0);
+  return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) };
 }
-/** Gap between two convex polygons (> 0: apart), by separating axes. */
-function separated(p: number[][], q: number[][]) {
-  let best = -Infinity;
-  for (const poly of [p, q]) for (let i = 0; i < poly.length; i++) {
-    const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % poly.length], n = [z1 - z0, x0 - x1], l = Math.hypot(n[0], n[1]);
-    const pr = (pts: number[][]) => pts.map(([x, z]) => (x * n[0] + z * n[1]) / l);
-    const a = pr(p), b = pr(q);
-    best = Math.max(best, Math.min(...b) - Math.max(...a), Math.min(...a) - Math.max(...b));
-  }
-  return best;
-}
+type Rect = ReturnType<typeof rect>;
+/** Gap between two rectangles (> 0: apart). */
+const gap = (p: Rect, q: Rect) => Math.max(q.x0 - p.x1, p.x0 - q.x1, q.z0 - p.z1, p.z0 - q.z1);
 
 describe('HARMAN Smart Router', () => {
   it('products follow the HARMAN line balance sheets', () => {
@@ -54,29 +46,63 @@ describe('HARMAN Smart Router', () => {
     expect(contactRate({ firstFail: 0, realShare: 0.3 })).toBe(0);
   });
 
-  it('machines, supply posts and the robot pedestal do not overlap in plan', () => {
-    const L = LAYOUT, posts: { name: string; r: number[][] }[] = [];
-    for (let i = 0; i < 3; i++) {
-      posts.push({ name: `ICT ${i + 1}`, r: rect(L.ict.deg[i], L.ict.a, L.ict.w, L.ict.d) });
-      posts.push({ name: `Router ${i + 1}`, r: rect(L.router.deg[i], L.router.a, L.router.w, L.router.d) });
-      posts.push({ name: `abastecimento ${i + 1}`, r: rect(L.supply.deg[i], L.supply.a, L.supply.w, L.supply.d) });
+  it('worst-case sizes: Teradyne TestStation LH, SCHUNK SAR-1300 (both generations), KLT 600 × 400', () => {
+    expect([LAYOUT.ict.w, LAYOUT.ict.d]).toEqual([0.889, 1.105]);
+    expect(LAYOUT.router.body + LAYOUT.router.console).toBeCloseTo(LAYOUT.router.w, 6);
+    expect(LAYOUT.router.shuttle + LAYOUT.router.depth).toBeCloseTo(2.116, 6);
+    expect(LAYOUT.router.trayS).toHaveLength(2);
+    expect(FACE_LEN).toBeCloseTo(4.479, 6);
+  });
+
+  it('the U: pair 01 west, 02 at the back, 03 east, each in the order of its flow; nothing overlaps in plan', () => {
+    expect(FACES.map(f => f.name)).toEqual(['oeste', 'fundo', 'leste']);
+    expect(STATION_ORDER).toEqual(['mag', 'nok', 'ict', 'router', 'box']);
+    const L = LAYOUT, parts: { name: string; r: Rect }[] = [];
+    for (let f = 0; f < 3; f++) for (const a of STATION_ORDER) {
+      const s0 = STATION_START[a];
+      if (a === 'router') {
+        parts.push({ name: `Router ${f + 1}`, r: rect(f, s0, s0 + L.router.body, 0, L.router.shuttle + L.router.depth) });
+        parts.push({ name: `console ${f + 1}`, r: rect(f, s0 + L.router.body + 0.01, s0 + L.router.w - 0.01, L.router.shuttle + 0.1, L.router.shuttle + 0.9) });
+      } else parts.push({ name: `${a} ${f + 1}`, r: rect(f, s0, s0 + L[a].w, 0, L[a].d) });
     }
-    const ped = rect(0, -0.25, 0.5, 0.5);
-    for (let i = 0; i < posts.length; i++) {
-      expect(separated(posts[i].r, ped), `${posts[i].name} × pedestal`).toBeGreaterThan(0.2);
-      for (let j = i + 1; j < posts.length; j++) expect(separated(posts[i].r, posts[j].r), `${posts[i].name} × ${posts[j].name}`).toBeGreaterThan(0);
+    const half = 0.375, ped = { x0: -half, x1: half, z0: -half, z1: half };
+    for (let i = 0; i < parts.length; i++) {
+      expect(gap(parts[i].r, ped), `${parts[i].name} × pedestal`).toBeGreaterThan(0.5);
+      for (let j = i + 1; j < parts.length; j++) expect(gap(parts[i].r, parts[j].r), `${parts[i].name} × ${parts[j].name}`).toBeGreaterThan(0);
+    }
+    // the box slots stay inside the KLT
+    for (let n = 0; n < BOX_SLOTS; n++) {
+      const sp = slotPlace(n), s = sp.s - STATION_START.box;
+      expect(s).toBeGreaterThan((L.box.w - L.box.klt[0]) / 2 + 0.1);
+      expect(s).toBeLessThan((L.box.w + L.box.klt[0]) / 2 - 0.1);
+      expect(sp.dd).toBeGreaterThan((L.box.d - L.box.klt[1]) / 2 + 0.02);
+      expect(sp.dd).toBeLessThan((L.box.d + L.box.klt[1]) / 2 - 0.02);
+    }
+    // the gripper's yaw puts head A on the outer side of every face
+    for (let f = 0; f < 3; f++) {
+      const p = stationPoint({ pair: f, at: 'ict' });
+      expect(Math.sin(p.psi)).toBeCloseTo(FACES[f].n[0], 6);
+      expect(Math.cos(p.psi)).toBeCloseTo(FACES[f].n[1], 6);
     }
   });
 
   it('every pair runs: boards go ICT → Router → box, and N boards per panel give N boards per cycle', () => {
     const p: RouterParams = { ...DEFAULT_PARAMS, pairs: ['wcm', 'off', 'off'], firstFail: 0, cut: { ...DEFAULT_PARAMS.cut, wcm: 2 } };
-    const one = runScenario({ ...p, cut: DEFAULT_PARAMS.cut }, MOTION.kr6), two = runScenario(p, MOTION.kr6);
+    const one = runScenario({ ...p, cut: DEFAULT_PARAMS.cut }, MOTION.kr20), two = runScenario(p, MOTION.kr20);
     // two boards per panel: both machines take twice as long per panel, so the units per hour stay about the same
     expect(two.byProduct.wcm!).toBeGreaterThan(one.byProduct.wcm! * 0.85);
-    expect(two.byProduct.wcm!).toBeLessThan(one.byProduct.wcm! * 1.1);
+    expect(two.byProduct.wcm!).toBeLessThan(one.byProduct.wcm! * 1.15);
     const core = createCore({ ...p, pairs: ['r1', 'off', 'off'] });
     expect(core.pairs[0].product?.id).toBe('r1');
     expect(core.pairs[1].product).toBeNull();
+    expect(core.pairs[0].router.trays).toHaveLength(2);
+  });
+
+  it('two trays: the Router cuts on one while the robot unloads and loads the other', () => {
+    // LA DCM (Router only, 71.5 s per board): the spindle never waits for the robot
+    const r = runScenario({ ...DEFAULT_PARAMS, pairs: ['ladcm', 'off', 'off'] }, MOTION.kr20);
+    expect(r.pairs[0].router).toBeGreaterThan(0.95);
+    expect(r.byProduct.ladcm!).toBeGreaterThan(pairLimit(PRODUCTS.ladcm) * 0.95);
   });
 
   it('scenario table matches the reference', () => {
@@ -84,17 +110,19 @@ describe('HARMAN Smart Router', () => {
     expect(list).toHaveLength(22);
     for (const [label, ref] of Object.entries(REFERENCE)) {
       const sc = list.find(s => s.label === label)!;
-      const r = runScenario({ ...DEFAULT_PARAMS, pairs: sc.pairs }, MOTION.kr6);
+      const r = runScenario({ ...DEFAULT_PARAMS, pairs: sc.pairs }, MOTION.kr20);
       const got = Object.fromEntries(Object.entries(r.byProduct).map(([k, v]) => [k, Math.round(v!)]));
       expect(got, label).toEqual(ref);
     }
   });
 
-  it('reach: the KR 10 does not reach the farthest point, the KR 6 R1840-2 does', () => {
-    const need = farthestPoint().r;
-    const v = (id: string) => reachVerdict(CANDIDATES.find(c => c.id === id)!.reach, need).ok;
-    expect(v('kr10')).toBe('não alcança');
-    expect(v('kr6')).toBe('atende');
-    expect(v('ur10e')).toBe('não alcança');
+  it('reach in the worst case: no UR and no KUKA up to the KR 50 R2500; the KR 20 R3100 does', () => {
+    const need = farthestPoint();
+    expect(need.r).toBeGreaterThan(2.9);
+    expect(need.r).toBeLessThan(2.95);
+    const v = (id: string) => reachVerdict(CANDIDATES.find(c => c.id === id)!.reach, need.r).ok;
+    for (const id of ['ur30', 'ur20', 'kr6', 'kr16', 'kr30', 'kr50']) expect(v(id), id).toBe('não alcança');
+    expect(v('kr20r3100')).toBe('atende');
+    expect(PEDESTAL.kr20).toBe(0.8);
   });
 });

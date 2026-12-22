@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 // HARMAN Smart Router reference: 60 simulated minutes from the start with the default parameters (pairs WCM BOT,
-// Toyota TAS 700 and R1; 5% first ICT failures, 30% of them real defects; 1 board per panel), KUKA KR 6 R1840-2.
+// Toyota TAS 700 and R1; 5% first ICT failures, 30% of them real defects; 1 board per panel), KUKA KR 20 R3100, the U
+// layout with the worst-case machine sizes and the Routers' two trays.
 // The robot must reach every point (IK error under 1 cm) and never touch anything, not even itself: the collision check
 // (src/sim/robots/collision.ts) must report a positive clearance during the whole run.
 // When the cell logic, the layout or its defaults change on purpose, re-measure and update in the same commit.
-// Measured 21/12/2026: 87 WCM BOT, 22 Toyota TAS 700 (88 boards), 46 R1 (138 boards) per hour; the robot busy 98%.
-const REFERENCE = { minutes: 60, boards: [87, 88, 138], nok: 8 };
+// Measured 22/12/2026: 53 WCM BOT, 15 Toyota TAS 700 (60 boards), 20 R1 (60 boards) per hour; the robot busy 100%.
+const REFERENCE = { minutes: 60, boards: [53, 60, 60], nok: 3 };
 
 type Cell = {
   step: (dt: number) => void;
@@ -19,7 +20,7 @@ type Cell = {
   stats: { t: number; robotT: number; maxIkErr: number; minClear: number; minClearAt: string };
 };
 type Win = { __router: { cell: Cell; panel: () => void } };
-type Bench = { minutes: number; boards: number[]; units: number[]; nok: number; robotUse: number; maxIkErr: number; minClear: number; minClearAt: string; ms: number };
+type Bench = { minutes: number; boards: number[]; units: number[]; nok: number; robotUse: number; maxIkErr: number; minClear: number; minClearAt: string; qMin: number[]; qMax: number[]; ms: number };
 
 /** Runs `seconds` with the given parameters and returns the joint ranges and the statistics. */
 const runWith = (page: Page, p: Record<string, unknown>, seconds: number) =>
@@ -48,11 +49,8 @@ test.describe('HARMAN Smart Router', () => {
     await page.click('#tab-cen');
     await expect(page.locator('#scen-rows tr:not(.group)')).toHaveCount(22);
     await expect(page.locator('#reach-rows tr')).toHaveCount(7);
-    await expect(page.locator('#cen-robot')).toContainText('KR 6');
-    await page.click('#tab-par');
-    await page.selectOption('#p-robo', 'ur20');
-    await page.click('#tab-cen');
-    await expect(page.locator('#cen-robot')).toContainText('UR20');
+    await expect(page.locator('#cen-robot')).toContainText('KR 20 R3100');
+    await expect(page.locator('#reach-rows tr .met')).toHaveCount(1);
     await page.click('#b-cage');
     await expect(page.locator('#b-cage')).toHaveAttribute('aria-pressed', 'false');
     expect(errors).toEqual([]);
@@ -61,7 +59,7 @@ test.describe('HARMAN Smart Router', () => {
   test('throughput matches the reference; the robot reaches every point and touches nothing', async ({ page }) => {
     await page.goto(`/projetos/harman-smart-router/?bench=${REFERENCE.minutes}`);
     const r = (await page.waitForFunction(() => (window as unknown as { __routerBench?: Bench }).__routerBench, null, { timeout: 180_000 }).then(h => h.jsonValue())) as Bench;
-    console.log(`router: placas ${r.boards.join('/')}, unidades ${r.units.join('/')}, ${r.nok} NOK, robô ${r.robotUse}, IK ${r.maxIkErr} m, folga mínima ${r.minClear} m (${r.minClearAt}) (${r.ms} ms)`);
+    console.log(`router: placas ${r.boards.join('/')}, unidades ${r.units.join('/')}, ${r.nok} NOK, robô ${r.robotUse}, IK ${r.maxIkErr} m, folga mínima ${r.minClear} m (${r.minClearAt}), juntas ${r.qMin.map((l, j) => `A${j + 1} ${l}…${r.qMax[j]}°`).join(', ')} (${r.ms} ms)`);
     expect({ minutes: r.minutes, boards: r.boards, nok: r.nok }).toEqual(REFERENCE);
     expect(r.maxIkErr).toBeLessThan(0.01);
     expect(r.minClear, `o robô encostou em: ${r.minClearAt}`).toBeGreaterThan(0);
@@ -82,7 +80,7 @@ test.describe('HARMAN Smart Router', () => {
       expect(r.lo[j], `A${j + 1} abaixo de ${min}°`).toBeGreaterThan(min);
       expect(r.hi[j], `A${j + 1} acima de ${max}°`).toBeLessThan(max);
     });
-    for (const q of r.pairs) expect(q.boards).toBeGreaterThan(10);
+    for (const q of r.pairs) expect(q.boards).toBeGreaterThan(5);
     if ('firstFail' in p) expect(r.pairs.reduce((a, q) => a + q.nok, 0)).toBeGreaterThan(0);
     expect(r.s.maxIkErr).toBeLessThan(0.01);
     expect(r.s.minClear, `o robô encostou em: ${r.s.minClearAt}`).toBeGreaterThan(0);
