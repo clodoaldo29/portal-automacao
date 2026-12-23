@@ -18,15 +18,15 @@
     <a class="plaque" href="/" title="Voltar aos projetos">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="5" height="14" rx="1"/><rect x="17" y="5" width="5" height="14" rx="1"/><rect x="8" y="2" width="8" height="5" rx="1"/><circle cx="12" cy="14" r="3"/></svg>
       <h1>SMART ROUTER</h1>
-      <p>ICT e Router em U<br>com um robô</p>
+      <p>3 pares ICT e Router<br>com um robô</p>
     </a>
     <div class="dock" role="toolbar" aria-label="Controles da cena">
       <div class="group" aria-label="Câmera">
-        <button id="v-celula" aria-pressed="true" title="Vista geral da célula em U">Célula</button>
-        <button id="v-par1" aria-pressed="false" title="Par 01: ICT 01 e Router 01 (lado oeste)">Par 01</button>
-        <button id="v-par2" aria-pressed="false" title="Par 02: ICT 02 e Router 02 (fundo do U)">Par 02</button>
-        <button id="v-par3" aria-pressed="false" title="Par 03: ICT 03 e Router 03 (lado leste)">Par 03</button>
-        <button id="v-porta" aria-pressed="false" title="Vista pela porta, na abertura do U">Porta</button>
+        <button id="v-celula" aria-pressed="true" title="Vista geral da célula">Célula</button>
+        <button id="v-par1" aria-pressed="false" title="Par 01: loader, ICT 01 e Router 01 (lado oeste)">Par 01</button>
+        <button id="v-par2" aria-pressed="false" title="Par 02: loader, ICT 02 e Router 02 (lado norte)">Par 02</button>
+        <button id="v-par3" aria-pressed="false" title="Par 03: loader, ICT 03 e Router 03 (lado leste)">Par 03</button>
+        <button id="v-operador" aria-pressed="false" title="Corredor do operador, por trás das máquinas: loader, console da Router e caixas">Operador</button>
         <button id="v-cima" aria-pressed="false" title="Vista superior">De cima</button>
         <button id="v-tour" aria-pressed="false" title="Passeio automático pela cena">Tour</button>
       </div>
@@ -155,7 +155,7 @@
             <label>Das falhas, defeito real (%)<input id="p-real" type="number" min="0" max="100" step="1" inputmode="numeric"></label>
           </div>
           <label>Retestes permitidos<input id="p-retests" type="number" min="0" max="3" step="1" inputmode="numeric"></label>
-          <p class="hint">No reteste, o robô reposiciona a placa no mesmo ICT. Esgotados os retestes, a placa vai para a caixa NOK do par.</p>
+          <p class="hint">No reteste, o robô reposiciona a placa no mesmo ICT. Esgotados os retestes, o robô solta a placa na rampa NOK do par, que a leva até a caixa NOK, por trás.</p>
         </fieldset>
         <div class="actions">
           <button type="submit" id="p-apply">Aplicar e reiniciar a célula</button>
@@ -165,7 +165,7 @@
     </section>
 
     <footer>Arraste para girar · role para zoom · botão direito move<br><br>
-      Smart Router da HARMAN Brazil Automotive: uma célula em U com um par por lado (figura 3 da visão inicial), cada um na ordem do fluxo: descarregador de magazine, caixa NOK, ICT, Router e caixa de saída. A Router tem duas bandejas: uma corta enquanto o robô descarrega e carrega a outra. A gaiola NR-12 fecha toda a célula num retângulo, com a porta na abertura do U. Medidas no pior caso do que é publicado: ICT Teradyne TestStation LH 889 × 1105 mm; Router SCHUNK SAR-1300 1890 × 2116 mm com o console e as bandejas; caixa KLT 600 × 400. O robô tem garra dupla: leva a próxima placa e retira a testada na mesma visita. Robô industrial KUKA KR 20 R3100 (só com a gaiola fechada): medidas dos elos do modelo da RoboDK, forma simplificada. Estudo conceitual. <a href="/">Portal</a></footer>
+      Smart Router da HARMAN Brazil Automotive: três pares em cata-vento em volta de um robô, cada um na ordem do fluxo: loader de magazine e esteira, ICT, Router, caixa OK e rampa NOK. O operador trabalha por trás das máquinas, fora do alcance do robô: abastece o loader, usa o console da Router e troca as caixas OK (abertura com cortina de luz) e NOK (no pé da rampa). A Router tem duas bandejas: uma corta enquanto o robô descarrega e carrega a outra. A gaiola NR-12 separa o robô dos corredores, com a porta no lado aberto (sul). Medidas no pior caso do que é publicado: loader 1250 × 845 mm (magazine 460 × 400); ICT Teradyne TestStation LH 889 × 1105 mm; Router SCHUNK SAR-1300 1325 × 2116 mm com as bandejas, console atrás; caixas KLT 600 × 400. Robô industrial KUKA KR 20 R3100 com garra dupla: leva a próxima placa e retira a testada na mesma visita; medidas dos elos do modelo da RoboDK, forma simplificada. Estudo conceitual. <a href="/">Portal</a></footer>
   </aside>
 </div>
 <script type="module" src="/src/projects/harman-router/main.ts"></script>

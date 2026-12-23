@@ -1,10 +1,12 @@
 // HARMAN Smart Router · ICT + Router cell: the pure model (no three.js), shared by the 3D page and the scenario table.
 //
-// One robot inside a U serves three pairs (HARMAN's initial vision, figure 3): each face of the U holds one pair in the
-// order of its flow — magazine unloader, NOK bin, ICT, Router (SCHUNK SAR-1300, two trays), output box. Flow of each
-// board: magazine → ICT (retest by re-seating the board, as many times as allowed) → OK: Router → output box; NOK: NOK
-// bin. Boards without an ICT step (LA DCM; Main and Connector of the Toyota TAS 700) go from the magazine straight to
-// the Router. The Router cuts on one tray while the robot unloads and loads the other.
+// One robot in the middle serves three pairs laid out as a pinwheel around it (HARMAN's sketch of 23/12/2026): each
+// side holds one pair in the order of its flow — magazine loader and conveyor, ICT, Router (SCHUNK SAR-1300, two
+// trays), OK box, NOK chute — and the operator works behind the machines, out of the robot's reach. Flow of each board:
+// end of the conveyor → ICT (retest by re-seating the board, as many times as allowed) → OK: Router → OK box; NOK: the
+// chute, which takes it to the NOK box behind. Boards without an ICT step (LA DCM; Main and Connector of the Toyota TAS
+// 700) go from the conveyor straight to the Router. The Router cuts on one tray while the robot unloads and loads the
+// other.
 //
 // Times: machine times of HARMAN's line balance sheets (BL-007, BL-009, BL-011, BL-013), per board. A panel with N
 // boards (editable, per product) takes N times as long in the ICT and the Router and gives N boards; the robot carries
@@ -69,56 +71,62 @@ export const BOX_COLS = 2, BOX_PER_COL = 12, BOX_SLOTS = BOX_COLS * BOX_PER_COL;
 
 // ---------- layout (shared with the 3D cell) ----------
 /**
- * The U of HARMAN's initial vision (figure 3): each pair on one face, in the order of its flow — magazine unloader, NOK
- * bin, ICT, Router, output box. Pair 01 on the west face, pair 02 on the back (north) face, pair 03 on the east face;
- * the open side of the U (south) is the access, closed by the cage door. Robot axis at the origin (x east, z south).
+ * Pinwheel (HARMAN's sketch): one pair on each of three sides of a square around the robot, each side starting where
+ * the previous one ends. Pair 01 on the west side (its flow runs north), pair 02 on the north side (runs east), pair 03
+ * on the east side (runs south); the south side is open, closed by the cage door. Along each side, in the order of the
+ * flow: conveyor (fed by the magazine loader behind it), ICT, Router, OK box, NOK chute. The operator works behind the
+ * machines: feeds the loader, uses the Router's console (behind the machine) and swaps the boxes. Robot axis at the
+ * origin (x east, z south).
  *
  * WORST CASE of the published sizes (what HARMAN has not confirmed yet):
+ * - Magazine loader for boards up to 460 mm (ETA MLD-L / Manncorp BL-460 class): 1250 (along the flow) × 845 × 1250 mm,
+ *   magazine 460 × 400 × 563 mm; SMEMA output at 950 mm onto the conveyor (1200 × 600 mm, estimated: the
+ *   loader, wider than it, starts behind the ICT).
  * - ICT Teradyne TestStation LH: 889 × 1105 mm footprint (data sheet, 43.5 × 35 in); fixture top 1.00 m (not published:
  *   the highest estimate from the photos).
- * - Router SCHUNK SAR-1300 (both generations): body 1325 wide (+ the older one's 565 mm console, the wider) × 1386 deep
- *   (the newer one, the deeper) + the double shuttle 730 mm in front (the older one, the longer); 1930 high + 350 stack
- *   light; trays at 930 mm (the newer one). Two trays side by side: one cuts while the other is unloaded and loaded.
- * - Magazine unloader (SMT magazine 355 × 320 × 563 mm): 550 × 950 mm; the magazine's elevator pushes the boards out
- *   at 650 mm (housing 1.25 m high, under the arm's path to the corners of the back face, and off the corner itself,
- *   where the wrist passes to the back face's box) and a lift raises the next one to the nest at 950 mm.
- * - Output box: KLT 600 × 400 × 220 mm on a stand, rim at 950 mm, boards standing in the insert's slots.
- * Each station is described along its face: `w` along the face, `d` from the face line outward, `s`/`dd` of the point
- * the robot works at.
+ * - Router SCHUNK SAR-1300 (both generations): body 1325 wide × 1386 deep (the newer one, the deeper) + the double
+ *   shuttle 730 mm in front (the older one, the longer); 1930 high + 350 stack light; trays at 930 mm (the newer one).
+ *   Two trays side by side: one cuts while the other is unloaded and loaded. The console (565 mm, the older one's) stands
+ *   behind the machine, on the operator's side.
+ * - OK and NOK boxes: KLT 600 × 400 × 220 mm (the same size), the OK one on a stand (rim at 950 mm, boards standing in
+ *   the insert's slots), the NOK one behind, at the foot of the chute.
+ * Each station is described along its side: `w` along it, `d` from the side's line outward, `s`/`dd` of the point the
+ * robot works at.
  */
 export const LAYOUT = {
   gap: 0.05,
-  /** Distance from the robot axis to the side face lines and to the back face line. */
-  side: 1.0, back: 1.8,
-  mag: { w: 0.55, d: 0.95, s: 0.275, dd: 0.25, nestY: 0.95, top: 0.93, magH: 0.563, house: [0.56, 0.915] as const, houseS: [0.17, 0.55] as const, houseH: 1.25, feedY: 0.65 },
-  nok: { w: 0.3, d: 0.45, s: 0.15, dd: 0.2, top: 1.05 },
+  feed: { w: 0.6, d: 1.2, s: 0.3, dd: 0.25, y: 0.95, rail: 0.1, loader: { w: 0.845, d: 1.25, h: 1.25 }, magazine: [0.46, 0.4, 0.563] as const },
   ict: { w: 0.889, d: 1.105, top: 0.95, s: 0.4445, dd: 0.3, jigY: 1.0 },
-  router: { body: 1.325, console: 0.565, w: 1.89, shuttle: 0.73, depth: 1.386, h: 1.93, lampH: 0.35, trayS: [0.3625, 0.9625], dd: 0.35, trayW: 0.45, trayL: 0.5, trayY: 0.93, run: 0.85 },
+  router: { body: 1.325, w: 1.325, console: [0.8, 0.565] as const, shuttle: 0.73, depth: 1.386, h: 1.93, lampH: 0.35, trayS: [0.3625, 0.9625], dd: 0.35, trayW: 0.45, trayL: 0.5, trayY: 0.93, run: 0.85 },
   box: { w: 0.65, d: 0.45, rim: 0.95, klt: [0.6, 0.4, 0.22] as const, colS: [0.175, 0.475], dd0: 0.39, pitch: 0.03, floorDepth: 0.05 },
+  /** NOK chute: its mouth at the side's line, 250 mm wide; it runs outward and down to the NOK box (KLT, rim 700 mm). */
+  nok: { w: 0.25, d: 0.65, s: 0.125, dd: 0.15, top: 1.0, low: 0.76, bin: { dd: 0.62, rim: 0.7 } },
 } as const;
-export type At = 'mag' | 'nok' | 'ict' | 'router' | 'box';
-export const STATION_ORDER: At[] = ['mag', 'nok', 'ict', 'router', 'box'];
-/** Where each station starts along its face (m from the face's first end). */
+export type At = 'feed' | 'ict' | 'router' | 'box' | 'nok';
+export const STATION_ORDER: At[] = ['feed', 'ict', 'router', 'box', 'nok'];
+/** Where each station starts along its side (m from the side's first end). */
 export const STATION_START: Record<At, number> = (() => {
   const out = {} as Record<At, number>;
   let s = 0;
   for (const at of STATION_ORDER) { out[at] = s; s += LAYOUT[at].w + LAYOUT.gap; }
   return out;
 })();
-export const FACE_LEN = STATION_START.box + LAYOUT.box.w;
-/** Faces of the U: the first end of the face line (o), the flow direction along it (t) and the outward normal (n). */
+export const FACE_LEN = STATION_START.nok + LAYOUT.nok.w;
+/** Distance from the robot axis to each side's line (the square's half side; a gap at each corner). */
+export const HALF = (FACE_LEN + LAYOUT.gap) / 2;
+/** Sides of the pinwheel: the first end of the side's line (o), the flow direction along it (t) and the outward normal (n). */
 export interface Face { name: string; o: [number, number]; t: [number, number]; n: [number, number] }
 export const FACES: Face[] = [
-  { name: 'oeste', o: [-LAYOUT.side, -LAYOUT.back + LAYOUT.gap], t: [0, 1], n: [-1, 0] },
-  { name: 'fundo', o: [-FACE_LEN / 2, -LAYOUT.back], t: [1, 0], n: [0, -1] },
-  { name: 'leste', o: [LAYOUT.side, -LAYOUT.back + LAYOUT.gap], t: [0, 1], n: [1, 0] },
+  { name: 'oeste', o: [-HALF, HALF], t: [0, -1], n: [-1, 0] },
+  { name: 'norte', o: [-HALF, -HALF], t: [1, 0], n: [0, -1] },
+  { name: 'leste', o: [HALF, -HALF], t: [0, 1], n: [1, 0] },
 ];
 /** World point of face `f` at `s` along it and `dd` behind its line, at height y. */
 export function facePoint(f: number, s: number, dd: number, y: number) {
   const F = FACES[f];
   return { x: F.o[0] + F.t[0] * s + F.n[0] * dd, y, z: F.o[1] + F.t[1] * s + F.n[1] * dd };
 }
-/** The robot's base turn never crosses this angle (rad): south, the open side of the U. */
+/** The robot's base turn never crosses this angle (rad): south, the open side. */
 export const BASE_CUT = (270 * Math.PI) / 180;
 /** Station of a pair; `k`: the Router tray (0, 1) or the box slot. */
 export interface Station { pair: number; at: At; k?: number }
@@ -142,14 +150,14 @@ export function stationPoint(s: Station) {
   }
   if (at === 'router') return { ...facePoint(s.pair, s0 + L.router.trayS[s.k ?? 0], L.router.dd, L.router.trayY + 0.018), psi: flat };
   if (at === 'ict') return { ...facePoint(s.pair, s0 + L.ict.s, L.ict.dd, L.ict.jigY), psi: flat };
-  if (at === 'mag') return { ...facePoint(s.pair, s0 + L.mag.s, L.mag.dd, L.mag.nestY), psi: flat };
+  if (at === 'feed') return { ...facePoint(s.pair, s0 + L.feed.s, L.feed.dd, L.feed.y), psi: flat };
   return { ...facePoint(s.pair, s0 + L.nok.s, L.nok.dd, L.nok.top), psi: flat };
 }
 /** World point (robot axis at the origin) at angle φ (deg, from the east toward the north), distance r, height y. */
 export const polar = (deg: number, r: number, y: number) => { const a = (deg * Math.PI) / 180; return { x: r * Math.cos(a), y, z: -r * Math.sin(a) }; };
 
 // ---------- the cell's state ----------
-export type Loc = 'mag' | 'ict' | 'router' | 'A' | 'B' | 'box' | 'nok';
+export type Loc = 'feed' | 'ict' | 'router' | 'A' | 'B' | 'box' | 'nok';
 export type Head = 'A' | 'B';
 export interface Unit {
   id: number; sn: string; pair: number; type: number; product: ProductId;
@@ -180,7 +188,7 @@ export interface PairState {
 export interface Op {
   st: Station;
   /** pick / place: tool down, the board flat; boxPut: tool down, the board turned upright (the head's swivel) into its
-   *  slot; drop into the NOK bin; wait: stay over the station (head ready) until `until` holds. */
+   *  slot; drop into the NOK chute; wait: stay over the station (head ready) until `until` holds. */
   kind: 'pick' | 'place' | 'boxPut' | 'drop' | 'wait';
   head: Head;
   /** Applied when the gripper closes or opens. */
@@ -212,7 +220,7 @@ export function createCore(params: RouterParams, seed = 11) {
     i, product: r === 'off' ? null : PRODUCTS[r], ict: machine(), router: { trays: [tray(), tray()], runT: 0, waitT: 0, idleSince: 0 }, rptr: 0, iptr: 0,
     boards: 0, nok: 0, firstTests: 0, firstFails: 0, retests: 0, recovered: 0, boxFill: 0, boxes: 0,
   }));
-  /** Boards in the cell (from the magazine pick until the box is swapped or the NOK bin takes them). */
+  /** Boards in the cell (from the conveyor pick until the box is swapped or the NOK chute takes them). */
   const units: Unit[] = [];
   const held: Record<Head, { u: Unit; idx: number[] } | null> = { A: null, B: null };
   const trace: TraceRow[] = [];
@@ -225,7 +233,7 @@ export function createCore(params: RouterParams, seed = 11) {
     const n = nOf(p), id = nextId++;
     const u: Unit = {
       id, sn: `HB26-${String(41000 + id).padStart(6, '0')}`, pair: p.i, type, product: p.product!.id, n,
-      loc: Array(n).fill('mag'), slot: Array(n).fill(-1), box: Array(n).fill(-1), tray: -1,
+      loc: Array(n).fill('feed'), slot: Array(n).fill(-1), box: Array(n).fill(-1), tray: -1,
       defect: rng() < params.firstFail * params.realShare, tests: 0, pass: null, cut: false,
     };
     units.push(u);
@@ -241,8 +249,8 @@ export function createCore(params: RouterParams, seed = 11) {
   }
 
   const op = (st: Station, kind: Op['kind'], head: Head, eff: () => void): Op => ({ st, kind, head, eff });
-  /** Take the next board for the ICT (types in order) or a given Router-only type from the magazine. */
-  const pickMag = (p: PairState, h: Head, type: number | 'ict') => op({ pair: p.i, at: 'mag' }, 'pick', h, () => {
+  /** Take the next board for the ICT (types in order) or a given Router-only type from the end of the conveyor. */
+  const pickFeed = (p: PairState, h: Head, type: number | 'ict') => op({ pair: p.i, at: 'feed' }, 'pick', h, () => {
     const types = ictTypes(p), ty = type === 'ict' ? types[p.iptr++ % types.length] : type;
     const u = newUnit(p, ty);
     grab(h, u, u.loc.map((_, i) => i));
@@ -287,7 +295,7 @@ export function createCore(params: RouterParams, seed = 11) {
     finish(u, 'NOK');
     prune();
   });
-  /** Boards that left the cell: in the NOK bin, or in a box the operator already swapped. */
+  /** Boards that left the cell: down the NOK chute, or in a box the operator already swapped. */
   function prune() {
     for (let k = units.length - 1; k >= 0; k--) {
       const u = units[k], p = pairs[u.pair];
@@ -336,9 +344,9 @@ export function createCore(params: RouterParams, seed = 11) {
     yield routerPut(p, k, h);
     if (carry) yield boxPut(p, 'A');
   }
-  /** Next ICT board from the magazine, swap it with the tested one (retest or NOK on a failure), then the Router. */
+  /** Next ICT board from the conveyor, swap it with the tested one (retest or NOK on a failure), then the Router. */
   function* chain(p: PairState): Job {
-    yield pickMag(p, 'A', 'ict');
+    yield pickFeed(p, 'A', 'ict');
     for (;;) {
       yield waitAt({ pair: p.i, at: 'ict' }, 'B', () => p.ict.state === 'done');
       const u = p.ict.unit!;
@@ -353,16 +361,16 @@ export function createCore(params: RouterParams, seed = 11) {
     yield ictPut(p, 'A');
     yield* toRouter(p, 'B');
   }
-  function* direct(p: PairState, type: number): Job { yield pickMag(p, 'B', type); yield* toRouter(p, 'B'); }
+  function* direct(p: PairState, type: number): Job { yield pickFeed(p, 'B', type); yield* toRouter(p, 'B'); }
   function* unload(p: PairState, k: number): Job {
     const tr = p.router.trays[k];
     while (tr.state === 'done') { yield routerTake(p, k, 'A', perTrip()); yield boxPut(p, 'A'); }
   }
-  function* load(p: PairState): Job { yield pickMag(p, 'A', 'ict'); yield ictPut(p, 'A'); }
+  function* load(p: PairState): Job { yield pickFeed(p, 'A', 'ict'); yield ictPut(p, 'A'); }
   function* fail(p: PairState): Job {
     const u = p.ict.unit!;
     if (u.tests <= params.retests) { yield ictTake(p, 'A'); yield reseatPut(p, 'A'); return; }
-    yield pickMag(p, 'A', 'ict'); yield ictTake(p, 'B'); yield ictPut(p, 'A'); yield nokDrop(p, 'B');
+    yield pickFeed(p, 'A', 'ict'); yield ictTake(p, 'B'); yield ictPut(p, 'A'); yield nokDrop(p, 'B');
   }
 
   /** Seconds left of a machine's cycle (0 when it waits). */
@@ -562,7 +570,7 @@ export const CANDIDATES = [
  */
 export function farthestPoint() {
   let best = { r: 0, where: '' };
-  const names: Record<At, string> = { mag: 'pega no magazine', ict: 'dispositivo do ICT', router: 'bandeja da Router', box: 'caixa de saída', nok: 'caixa NOK' };
+  const names: Record<At, string> = { feed: 'fim da esteira', ict: 'dispositivo do ICT', router: 'bandeja da Router', box: 'caixa OK', nok: 'rampa NOK' };
   for (let pair = 0; pair < 3; pair++) for (const at of STATION_ORDER) {
     const ks = at === 'router' ? [0, 1] : at === 'box' ? Array.from({ length: BOX_SLOTS }, (_, k) => k) : [0];
     const n = FACES[pair].n, out = at === 'box' ? -HEAD_DZ : HEAD_DZ;

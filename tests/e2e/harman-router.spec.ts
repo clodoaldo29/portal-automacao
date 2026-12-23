@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 // HARMAN Smart Router reference: 60 simulated minutes from the start with the default parameters (pairs WCM BOT,
-// Toyota TAS 700 and R1; 5% first ICT failures, 30% of them real defects; 1 board per panel), KUKA KR 20 R3100, the U
-// layout with the worst-case machine sizes and the Routers' two trays.
+// Toyota TAS 700 and R1; 5% first ICT failures, 30% of them real defects; 1 board per panel), KUKA KR 20 R3100, the
+// pinwheel layout with the worst-case machine sizes and the Routers' two trays.
 // The robot must reach every point (IK error under 1 cm) and never touch anything, not even itself: the collision check
 // (src/sim/robots/collision.ts) must report a positive clearance during the whole run.
 // When the cell logic, the layout or its defaults change on purpose, re-measure and update in the same commit.
-// Measured 22/12/2026: 53 WCM BOT, 15 Toyota TAS 700 (60 boards), 20 R1 (60 boards) per hour; the robot busy 100%.
-const REFERENCE = { minutes: 60, boards: [53, 60, 60], nok: 3 };
+// Measured 23/12/2026: 48 WCM BOT, 12.3 Toyota TAS 700 (49 boards), 17 R1 (51 boards) per hour; the robot busy 100%.
+const REFERENCE = { minutes: 60, boards: [48, 49, 51], nok: 4 };
 
 type Cell = {
   step: (dt: number) => void;

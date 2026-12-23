@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BOX_SLOTS, CANDIDATES, DEFAULT_PARAMS, FACE_LEN, FACES, LAYOUT, MOTION, PEDESTAL, PRODUCTS, STATION_ORDER, STATION_START, contactRate, createCore,
+  BOX_SLOTS, CANDIDATES, DEFAULT_PARAMS, FACE_LEN, FACES, HALF, LAYOUT, MOTION, PEDESTAL, PRODUCTS, STATION_ORDER, STATION_START, contactRate, createCore,
   facePoint, farthestPoint, pairLimit, reachVerdict, runScenario, scenarioList, slotPlace, stationPoint, type RouterParams,
 } from '../../src/projects/harman-router/logic';
 
 // HARMAN Smart Router: the pure model behind the 3D page and the scenario table.
 // Scenario reference (KUKA KR 20 R3100 move times, default failures, 1 board per panel): units per hour after 10 minutes.
 // When the cell logic, the layout or the move times change on purpose, re-measure and update in the same commit.
-// Measured 22/12/2026 (U layout, worst-case machine sizes, Routers with two trays).
+// Measured 23/12/2026 (pinwheel layout, worst-case machine sizes, Routers with two trays).
 const REFERENCE: Record<string, Record<string, number>> = {
-  'WCM BOT · 1 par': { wcm: 101 },
-  'R1 · 1 par': { r1: 56 },
-  'WCM BOT · 2 pares': { wcm: 156 },
-  'R1 · 3 pares': { r1: 53 },
-  'Toyota TAS 700 · 3 pares': { toyota: 46 },
+  'WCM BOT · 1 par': { wcm: 91 },
+  'R1 · 1 par': { r1: 47 },
+  'WCM BOT · 2 pares': { wcm: 142 },
+  'R1 · 3 pares': { r1: 47 },
+  'Toyota TAS 700 · 3 pares': { toyota: 41 },
   'LA DCM · 2 pares': { ladcm: 96 },
-  'WCM BOT + R1 + Toyota TAS 700': { wcm: 52, r1: 19, toyota: 15 },
+  'WCM BOT + R1 + Toyota TAS 700': { wcm: 46, r1: 17, toyota: 13 },
 };
 
 /** Plan footprint (axis-aligned: the faces are) of a part of a station: from s0 to s1 along face f, dd0 to dd1 behind it. */
@@ -46,24 +46,36 @@ describe('HARMAN Smart Router', () => {
     expect(contactRate({ firstFail: 0, realShare: 0.3 })).toBe(0);
   });
 
-  it('worst-case sizes: Teradyne TestStation LH, SCHUNK SAR-1300 (both generations), KLT 600 × 400', () => {
+  it('worst-case sizes: loader 460 class, Teradyne TestStation LH, SCHUNK SAR-1300 (both generations), KLT 600 × 400', () => {
+    expect([LAYOUT.feed.loader.d, LAYOUT.feed.loader.w, LAYOUT.feed.loader.h]).toEqual([1.25, 0.845, 1.25]);
     expect([LAYOUT.ict.w, LAYOUT.ict.d]).toEqual([0.889, 1.105]);
-    expect(LAYOUT.router.body + LAYOUT.router.console).toBeCloseTo(LAYOUT.router.w, 6);
+    expect(LAYOUT.router.w).toBe(LAYOUT.router.body);
     expect(LAYOUT.router.shuttle + LAYOUT.router.depth).toBeCloseTo(2.116, 6);
     expect(LAYOUT.router.trayS).toHaveLength(2);
-    expect(FACE_LEN).toBeCloseTo(4.479, 6);
+    expect(FACE_LEN).toBeCloseTo(3.914, 6);
   });
 
-  it('the U: pair 01 west, 02 at the back, 03 east, each in the order of its flow; nothing overlaps in plan', () => {
-    expect(FACES.map(f => f.name)).toEqual(['oeste', 'fundo', 'leste']);
-    expect(STATION_ORDER).toEqual(['mag', 'nok', 'ict', 'router', 'box']);
-    const L = LAYOUT, parts: { name: string; r: Rect }[] = [];
-    for (let f = 0; f < 3; f++) for (const a of STATION_ORDER) {
-      const s0 = STATION_START[a];
-      if (a === 'router') {
-        parts.push({ name: `Router ${f + 1}`, r: rect(f, s0, s0 + L.router.body, 0, L.router.shuttle + L.router.depth) });
-        parts.push({ name: `console ${f + 1}`, r: rect(f, s0 + L.router.body + 0.01, s0 + L.router.w - 0.01, L.router.shuttle + 0.1, L.router.shuttle + 0.9) });
-      } else parts.push({ name: `${a} ${f + 1}`, r: rect(f, s0, s0 + L[a].w, 0, L[a].d) });
+  it('the pinwheel: pair 01 west, 02 north, 03 east, each in the order of its flow; nothing overlaps in plan', () => {
+    expect(FACES.map(f => f.name)).toEqual(['oeste', 'norte', 'leste']);
+    expect(STATION_ORDER).toEqual(['feed', 'ict', 'router', 'box', 'nok']);
+    // each side starts where the previous one ends (a gap at the corner), all at the same distance from the robot
+    for (let f = 0; f < 3; f++) {
+      const a = facePoint(f, 0, 0, 0), b = facePoint(f, FACE_LEN, 0, 0);
+      expect(Math.abs(b.x * FACES[f].n[0] + b.z * FACES[f].n[1])).toBeCloseTo(HALF, 6);
+      expect(Math.abs(a.x * FACES[f].n[0] + a.z * FACES[f].n[1])).toBeCloseTo(HALF, 6);
+    }
+    const L = LAYOUT, S = STATION_START, parts: { name: string; r: Rect }[] = [];
+    for (let f = 0; f < 3; f++) {
+      const c = S.feed + L.feed.s, R = L.router, rd = R.shuttle + R.depth, nc = S.nok + L.nok.s;
+      parts.push({ name: `esteira ${f + 1}`, r: rect(f, S.feed, S.feed + L.feed.w, 0, L.feed.d) });
+      parts.push({ name: `loader ${f + 1}`, r: rect(f, c - L.feed.loader.w / 2, c + L.feed.loader.w / 2, L.feed.d + 0.001, L.feed.d + L.feed.loader.d) });
+      parts.push({ name: `ICT ${f + 1}`, r: rect(f, S.ict, S.ict + L.ict.w, 0, L.ict.d) });
+      parts.push({ name: `Router ${f + 1}`, r: rect(f, S.router, S.router + R.body, 0, rd) });
+      parts.push({ name: `console ${f + 1}`, r: rect(f, S.router + (R.body - R.console[0]) / 2, S.router + (R.body + R.console[0]) / 2, rd + L.gap, rd + L.gap + R.console[1]) });
+      parts.push({ name: `caixa OK ${f + 1}`, r: rect(f, S.box, S.box + L.box.w, 0, L.box.d) });
+      // the chute's foot hangs over its box (above the rim): only its stand counts here
+      parts.push({ name: `rampa NOK ${f + 1}`, r: rect(f, S.nok, S.nok + L.nok.w, 0, L.nok.bin.dd - 0.03) });
+      parts.push({ name: `caixa NOK ${f + 1}`, r: rect(f, nc - L.box.klt[0] / 2 - 0.02, nc + L.box.klt[0] / 2 + 0.02, L.nok.bin.dd - 0.02, L.nok.bin.dd + L.box.klt[1] + 0.02) });
     }
     const half = 0.375, ped = { x0: -half, x1: half, z0: -half, z1: half };
     for (let i = 0; i < parts.length; i++) {
@@ -118,7 +130,8 @@ describe('HARMAN Smart Router', () => {
 
   it('reach in the worst case: no UR and no KUKA up to the KR 50 R2500; the KR 20 R3100 does', () => {
     const need = farthestPoint();
-    expect(need.r).toBeGreaterThan(2.9);
+    console.log(`alcance: ${need.r.toFixed(3)} m (${need.where})`);
+    expect(need.r).toBeGreaterThan(2.7);
     expect(need.r).toBeLessThan(2.95);
     const v = (id: string) => reachVerdict(CANDIDATES.find(c => c.id === id)!.reach, need.r).ok;
     for (const id of ['ur30', 'ur20', 'kr6', 'kr16', 'kr30', 'kr50']) expect(v(id), id).toBe('não alcança');
