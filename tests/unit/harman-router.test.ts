@@ -3,6 +3,7 @@ import {
   BOX_SLOTS, NOK_SLOTS, CANDIDATES, DEFAULT_PARAMS, FACE_LEN, FACES, HALF, LAYOUT, MOTION, PEDESTAL, PRODUCTS, STATION_ORDER, STATION_START, contactRate, createCore,
   facePoint, farthestPoint, pairLimit, reachVerdict, runScenario, scenarioList, slotPlace, stationPoint, type RouterParams,
 } from '../../src/projects/harman-router/logic';
+import { OPERATOR_RING } from '../../src/projects/harman-router/operator';
 
 // HARMAN Smart Router: the pure model behind the 3D page and the scenario table.
 // Scenario reference (KUKA KR 20 R3100 move times, default failures, 1 board per panel): units per hour after 10 minutes.
@@ -140,5 +141,41 @@ describe('HARMAN Smart Router', () => {
     for (const id of ['ur30', 'ur20', 'kr6', 'kr16', 'kr30', 'kr50']) expect(v(id), id).toBe('não alcança');
     expect(v('kr20r3100')).toBe('atende');
     expect(PEDESTAL.kr20).toBe(0.8);
+  });
+
+  it("the operator's aisle stays 0.3 m or more from every machine, the cage and the room's walls", () => {
+    // footprints (face s and dd ranges): loader, conveyor with its hood, ICT with the swept circle of its monitor and
+    // keyboard (axis 1.45 m out, radius 0.395 m), Router with its console, the boxes up to the curtain
+    const F = LAYOUT.feed, R = LAYOUT.router, sc = STATION_START.feed + F.s;
+    const parts: [string, number, number, number, number][] = [
+      ['loader', sc - F.loader.w / 2, sc + F.loader.w / 2, F.d, F.d + F.loader.d],
+      ['esteira', STATION_START.feed, STATION_START.feed + F.w, 0, F.d],
+      ['ICT e monitor', STATION_START.ict, STATION_START.ict + LAYOUT.ict.w + 0.2, 0, 1.45 + 0.395],
+      ['Router e console', STATION_START.router, STATION_START.router + R.w, 0, R.shuttle + R.depth + LAYOUT.gap + R.console[1]],
+      ['caixas e cortina', STATION_START.box, FACE_LEN, 0, 0.8],
+    ];
+    const rects = FACES.flatMap((_, f) => parts.map(([name, s0, s1, d0, d1]) => {
+      const a = facePoint(f, s0, d0, 0), b = facePoint(f, s1, d1, 0);
+      return { name: `${name} ${f + 1}`, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) };
+    }));
+    // the south side's fence: from the end of pair 03 (at the curtain) down to HALF + 0.6, across to pair 01's start
+    const e = facePoint(2, FACE_LEN, 0.75, 0), w = facePoint(0, 0, 1.0, 0);
+    rects.push({ name: 'cerca sul', x0: Math.min(e.x, w.x), x1: Math.max(e.x, w.x), z0: e.z, z1: HALF + 0.6 });
+    let worst = Infinity;
+    OPERATOR_RING.forEach((a, n) => {
+      const b = OPERATOR_RING[(n + 1) % OPERATOR_RING.length], steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.02);
+      for (let k = 0; k <= steps; k++) {
+        const x = a.x + ((b.x - a.x) * k) / steps, z = a.z + ((b.z - a.z) * k) / steps;
+        for (const r of rects) {
+          const d = Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
+          worst = Math.min(worst, d);
+          expect(d, `${r.name} em (${x.toFixed(2)}, ${z.toFixed(2)})`).toBeGreaterThan(0.3);
+        }
+        expect(Math.abs(x)).toBeLessThan(5.9 - 0.3); // room 11.8 x 9.8 m, centred on z = -1.0
+        expect(z).toBeGreaterThan(-5.9 + 0.3);
+        expect(z).toBeLessThan(3.9 - 0.3);
+      }
+    });
+    expect(worst).toBeGreaterThan(0.3);
   });
 });

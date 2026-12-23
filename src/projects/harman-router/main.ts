@@ -69,6 +69,12 @@ $<HTMLFormElement>('params').addEventListener('submit', e => {
 });
 const cageBtn = $('b-cage');
 cageBtn.onclick = () => { cell.setCage(!cell.cageOn); cageBtn.setAttribute('aria-pressed', String(cell.cageOn)); };
+const maintBtn = $('b-maint');
+maintBtn.onclick = () => {
+  cell.setMaintenance(!cell.maintenance);
+  maintBtn.setAttribute('aria-pressed', String(cell.maintenance));
+  maintBtn.textContent = cell.maintenance ? 'Virar as telas do ICT para fora' : 'Virar as telas do ICT para dentro';
+};
 
 // ---------- panel: live ----------
 const pairBody = $<HTMLTableSectionElement>('pair-rows');
