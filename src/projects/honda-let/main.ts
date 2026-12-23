@@ -14,6 +14,7 @@ import { createPage } from '../../sim/ui/page';
 import { FONT } from '../memory-flow/config';
 import { bar, num } from '../memory-flow/ui/format';
 import { createLetCell } from './cell';
+import { createCrew } from './crew';
 import { CYCLE, DEFAULT_PARAMS, LINE, OVAL, R_CURVE, X_END, Z_RETURN, cycleOf, endMargin, lineSpeed, ovalLength, perDay, processDistance, type LetParams } from './config';
 import { LS_RELEASE, SWAP_TIME, S_HOME, S_LS, S_WARN, X_HOME, createLetSim, meanInterval, type Box, type LetSim } from './logic';
 
@@ -109,31 +110,27 @@ function renderCalc() {
 }
 restart();
 
-// ---------- operators: one connects, one reads the QR, two disconnect near the end ----------
-type Job = { x: number } | null;
-const OP_HOME = [X_HOME + 0.45, X_HOME - 0.9, X_HOME - 4.4, X_HOME - 5.3];
-const opWalk = cell.operators.map((o, i) => { o.g.position.set(OP_HOME[i], 0, 0.95); return { x: OP_HOME[i] }; });
-const batteryX = (b: Box) => sim.motoX(b.moto!) + 0.2;
-function operatorJobs(): Job[] {
-  const proc = sim.boxes.filter(b => b.state === 'process');
-  const conn = proc.find(b => b.tp < CYCLE.connect);
-  const qr = proc.find(b => b.tp > 0.8 && b.tp < CYCLE.connect + 2.5);
-  // the disconnecting operators walk to the box a little before the LET signals the end
-  // a late operator only gets there when the LS has stopped the line
-  const end = proc.filter(b => (b.late ? sim.lsBox === b : b.tp >= params.test - CYCLE.disconnect - 3)).sort((a, b) => b.tp - a.tp);
-  return [conn ? { x: batteryX(conn) } : null, qr ? { x: sim.motoX(qr.moto!) - 0.45 } : null, end[0] ? { x: batteryX(end[0]) } : null, end[1] ? { x: batteryX(end[1]) } : null];
+// ---------- operators: one connects, one reads the QR, two disconnect near the end in turns (crew.ts) ----------
+const crew = createCrew(() => sim, () => params.test);
+const opYaw = cell.operators.map(() => Math.PI);
+function moveOperators(dt: number) {
+  crew.step(dt);
 }
-function moveOperators(dt: number, time: number) {
-  const jobs = operatorJobs();
+/** Pose of the operators (real time): face the walking direction, the line when standing or working. */
+function poseOperators(dt: number, time: number) {
   cell.operators.forEach((o, i) => {
-    const w = opWalk[i], job = jobs[i], tx = job ? job.x : OP_HOME[i], dx = tx - w.x, stepX = 1.3 * dt;
-    const walking = Math.abs(dx) > 0.05 && Math.abs(dx) > (sim.signals().lineRunning ? lineSpeed(params.tact) * dt * 1.5 : 0);
-    w.x = Math.abs(dx) <= stepX ? tx : w.x + Math.sign(dx) * stepX;
-    o.g.position.x = w.x;
-    const working = !!job && Math.abs(tx - w.x) < 0.2;
+    const m = crew.crew[i];
+    o.g.position.set(m.x, 0, 0.95);
+    // the model faces +Z at yaw 0: −X is −π/2, +X is +π/2, the line (−Z) is π
+    const want = m.walking ? (m.dir < 0 ? -Math.PI / 2 : Math.PI / 2) : Math.PI;
+    let dy = want - opYaw[i];
+    while (dy > Math.PI) dy -= 2 * Math.PI;
+    while (dy < -Math.PI) dy += 2 * Math.PI;
+    opYaw[i] += dy * (1 - Math.exp(-dt * 10));
+    o.g.rotation.y = opYaw[i];
     o.arms.forEach((a, k) => {
-      a.rotation.x = working ? -1.05 - 0.2 * Math.sin(time * 5 + k * 2) : walking ? 0.35 * Math.sin(time * 7 + k * Math.PI) : -0.15;
-      a.rotation.z = working ? (k ? -0.15 : 0.15) : 0;
+      a.rotation.x = m.working ? -1.05 - 0.2 * Math.sin(time * 5 + k * 2) : m.walking ? 0.4 * Math.sin(time * 8 + k * Math.PI) : -0.15;
+      a.rotation.z = m.working ? (k ? -0.15 : 0.15) : 0;
     });
   });
 }
@@ -257,14 +254,14 @@ page.start({
   views,
   tour: { positions: [[7, 5, 9], [-7.5, 2.4, 3.6], [1.9, 2.9, 1.5], [-2.7, 3.0, -3.5], [8, 3, -5]], targets: [[0, 1.6, 0], [1.5, 1.6, 0], [0.7, 2.4, 0], [-2.9, 2.5, -0.5], [3, 1.5, 0]], seconds: 50 },
   labels: LABELS,
-  step: dt => { sim.step(dt); moveOperators(dt, simTime); },
-  frame: dt => draw(dt),
+  step: dt => { sim.step(dt); moveOperators(dt); },
+  frame: dt => { draw(dt); poseOperators(dt, simTime); },
   panel,
   shotName: (w, h) => `honda-let-${w}x${h}.png`,
 });
 
 declare global { interface Window { __let: unknown; __letBench?: Record<string, number> } }
-window.__let = { get sim() { return sim; }, cell, stage, views, panel, params, restart };
+window.__let = { get sim() { return sim; }, crew, cell, stage, views, panel, params, restart };
 (window as unknown as { __capa: () => void }).__capa = () => { page.labels.setVisible(false); stage.camera.position.set(6.8, 4.4, 8.4); stage.controls.target.set(0, 1.7, -0.2); stage.controls.update(); };
 if (benchMin) {
   const t0 = performance.now();

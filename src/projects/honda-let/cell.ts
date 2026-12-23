@@ -402,7 +402,7 @@ export function createLetCell(scene: THREE.Scene, M: Materials, font: string) {
     });
   }
 
-  const operators = Array.from({ length: 4 }, () => { const o = makeOperator(M); o.g.rotation.y = Math.PI; scene.add(o.g); return o; });
+  const operators = Array.from({ length: 3 }, () => { const o = makeOperator(M); o.g.rotation.y = Math.PI; scene.add(o.g); return o; });
 
   /** A faulty box taken off the rail, standing on the maintenance cart of the set-up station. */
   function setBoxOnCart(i: number) {

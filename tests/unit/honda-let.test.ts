@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createOval } from '../../src/projects/honda-let/cell';
 import { CYCLE, OVAL, cycleOf, endMargin, lineSpeed, ovalLength, processDistance } from '../../src/projects/honda-let/config';
+import { CREW_HOME, SEPARATION, createCrew } from '../../src/projects/honda-let/crew';
 import { L, LS_RELEASE, SWAP_TIME, S_LS, createLetSim, meanInterval } from '../../src/projects/honda-let/logic';
 
 describe('Honda LET · cálculo do ciclo', () => {
@@ -163,4 +164,22 @@ describe('Honda LET · eventos do MDE', () => {
     run(sim, 5);
     expect(sim.d).toBeGreaterThan(d0);
   });
+});
+
+describe('Honda LET · operadores', () => {
+  for (const tact of [19, 30, 100]) {
+    it(`tact ${tact} s: os 3 trabalham e nunca ficam a menos de ${SEPARATION} m um do outro`, () => {
+      const sim = createLetSim({ tact });
+      const crew = createCrew(() => sim, () => sim.params.test);
+      let min = Infinity;
+      for (let i = 0; i < 30 * 60 * 10; i++) {
+        sim.step(1 / 30); crew.step(1 / 30);
+        min = Math.min(min, crew.minDistance());
+        if (i === 30 * 120) sim.cableStuck(); // also with a box stopped at the LS
+      }
+      expect(min).toBeGreaterThanOrEqual(SEPARATION - 1e-9);
+      for (const m of crew.crew) expect(m.jobs).toBeGreaterThan(1);
+      expect(CREW_HOME).toHaveLength(3);
+    });
+  }
 });
