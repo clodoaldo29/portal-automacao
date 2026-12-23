@@ -1,20 +1,42 @@
 import { expect, test } from '@playwright/test';
 
+// Honda LET reference: 30 simulated minutes, MDE parameters (tact 19 s, 6 boxes). The line must never wait for a box.
+// When the cycle or its defaults change on purpose, re-measure and update in the same commit.
+const REFERENCE = { minutes: 30, motos: 95, missed: 0, interval: 19, minGapMm: 300, lsHits: 0 };
+
+type Sim = { step: (dt: number) => void; stats: { motos: number; missed: number }; boxes: { state: string }[] };
+const run = (page: import('@playwright/test').Page, seconds: number) =>
+  page.evaluate(s => { const g = (window as unknown as { __let: { sim: Sim; panel: () => void } }).__let; for (let i = 0; i < 30 * s; i++) g.sim.step(1 / 30); g.panel(); }, seconds);
+
 test.describe('Honda LET · transportador aéreo', () => {
-  test('abre sem erros, mostra o cálculo do ciclo e a barra cabe numa linha', async ({ page }) => {
+  test('abre sem erros, movimenta os boxes e a barra cabe numa linha', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto('/projetos/honda-let/');
     await expect(page.locator('#stage canvas')).toBeVisible();
+    await run(page, 300);
+    await expect(page.locator('#k-uph')).not.toHaveText('—');
+    await expect(page.locator('#k-int')).toHaveText('19,0 s');
+    await expect(page.locator('#k-missed')).toHaveText('0');
+    await expect(page.locator('#box-rows tr')).toHaveCount(6);
+    await expect(page.locator('#log li').first()).toBeVisible();
+    await page.click('#tab-calc');
     await expect(page.locator('#c-rows tr')).toHaveCount(7);
     await expect(page.locator('#t-rows tr')).toHaveCount(6);
-    await expect(page.locator('#c-note')).toContainText('boxes no tact de 19 s');
     await page.click('#tab-mde');
     await expect(page.locator('#m-rows tr')).toHaveCount(10);
-    // six boxes, three of them connected to a motorcycle
-    const state = await page.evaluate(() => { const c = (window as any).__let.cell; return { boxes: c.boxes.length }; });
-    expect(state.boxes).toBe(6);
+    // fewer boxes than the cycle needs: motorcycles pass without a box
+    await page.click('#tab-par');
+    await page.fill('#p-boxes', '4');
+    await page.click('#p-apply');
+    await run(page, 300);
+    await page.click('#tab-kpi');
+    await expect(page.locator('#k-missed')).not.toHaveText('0');
+    expect(await page.evaluate(() => (window as any).__let.sim.boxes.filter((b: { state: string }) => b.state === 'off').length)).toBe(2);
+    await page.click('#tab-par');
+    await page.click('#p-reset');
+    await expect(page.locator('#p-boxes')).toHaveValue('6');
     await expect(page.locator('#b-labels')).toHaveAttribute('aria-pressed', 'false');
     await page.setViewportSize({ width: 1600, height: 900 });
     const rows = await page.evaluate(() => [document.querySelector('.plaque'), document.querySelector('.dock')]
@@ -22,5 +44,11 @@ test.describe('Honda LET · transportador aéreo', () => {
     expect(Math.abs(rows[0].top - rows[1].top)).toBeLessThan(30);
     expect(rows[1].height).toBeLessThan(60);
     expect(errors).toEqual([]);
+  });
+
+  test('referência de vazão: 30 min no tact 19 s com 6 boxes', async ({ page }) => {
+    await page.goto(`/projetos/honda-let/?bench=${REFERENCE.minutes}`);
+    const b = await page.waitForFunction(() => (window as unknown as { __letBench?: unknown }).__letBench, null, { timeout: 120_000 }).then(h => h.jsonValue()) as Record<string, number>;
+    expect({ minutes: b.minutes, motos: b.motos, missed: b.missed, interval: b.interval, minGapMm: b.minGapMm, lsHits: b.lsHits }).toEqual(REFERENCE);
   });
 });

@@ -9,3 +9,16 @@ table.cmp td:nth-child(n+2), table.cmp th:nth-child(n+2) { text-align: right; wh
 table.cmp tr.hl td { color: #f0c060; font-weight: 700; }
 table.tact td, table.tact th { text-align: right; }
 table.tact td:first-child, table.tact th:first-child { text-align: left; }
+table.cmp tr.bad td, table.tact tr.bad td { color: #f08a8a; font-weight: 700; }
+table.boxes td:nth-child(1) { width: 32px; text-align: center; font-weight: 700; }
+table.boxes td:nth-child(2), table.boxes th:nth-child(2) { text-align: left; }
+table.boxes td:nth-child(3), table.boxes th:nth-child(3) { text-align: center; width: 46px; }
+table.boxes tr.on td:nth-child(2) { color: #5fd08a; }
+table.boxes tr.off td { color: var(--muted); }
+.kpi .grid div.alarm b { color: #f08a8a; }
+.kpi ul.log { border-top: 0; padding: 0; gap: 4px; }
+.kpi ul.log li { display: block; font-size: 12.5px; padding-left: 10px; border-left: 3px solid var(--run); }
+.kpi ul.log li.ng { border-color: var(--alarm); color: #f0a0a0; }
+#b-speed { min-width: 3.3em; } #b-play { min-width: 4.9em; }
+.kpi .tabs { grid-template-columns: repeat(4, auto); }
+.kpi .tabs button { padding-left: 3px; padding-right: 3px; font-size: 13px; }

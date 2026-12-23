@@ -30,9 +30,13 @@
         <button id="v-cima" aria-pressed="false" title="Vista de cima do oval">Cima</button>
         <button id="v-tour" aria-pressed="false" title="Passeio automático pela cena">Tour</button>
       </div>
+      <div class="group" aria-label="Operação">
+        <button id="b-play" aria-pressed="false">Pausar</button>
+        <button id="b-speed" aria-pressed="false" title="Velocidade da simulação">1×</button>
+      </div>
       <div class="group" aria-label="Exibição">
         <button id="b-labels" aria-pressed="false" title="Etiquetas com os nomes das partes">Etiquetas</button>
-        <button id="b-kpi" aria-pressed="true" title="Painel com as medidas e o cálculo do ciclo">Painel</button>
+        <button id="b-kpi" aria-pressed="true" title="Painel de indicadores, cálculo do ciclo e parâmetros">Painel</button>
         <button id="b-shot" aria-pressed="false" title="Gerar uma imagem PNG em alta resolução">PNG</button>
       </div>
     </div>
@@ -77,14 +81,40 @@
 
   <aside class="kpi open" id="kpi" aria-label="Medidas e cálculo do ciclo do transportador do LET">
     <div class="tabs" role="tablist">
-      <button id="tab-kpi" role="tab" aria-selected="true" aria-controls="pane-kpi">Ciclo</button>
+      <button id="tab-kpi" role="tab" aria-selected="true" aria-controls="pane-kpi">Indicadores</button>
+      <button id="tab-calc" role="tab" aria-selected="false" aria-controls="pane-calc">Ciclo</button>
       <button id="tab-mde" role="tab" aria-selected="false" aria-controls="pane-mde">Medidas</button>
+      <button id="tab-par" role="tab" aria-selected="false" aria-controls="pane-par">Parâmetros</button>
     </div>
 
     <section id="pane-kpi" role="tabpanel" aria-labelledby="tab-kpi">
+      <header><span>Operação · <small id="k-clock">0 min</small></span><span class="live">ao vivo</span></header>
+      <div class="grid">
+        <div><b id="k-uph">—</b><span>Motos por hora</span></div>
+        <div><b id="k-int">—</b><span>Intervalo entre boxes na entrada</span></div>
+        <div><b id="k-missed">0</b><span>Motos sem box</span></div>
+        <div><b id="k-conn">—</b><span>Boxes conectados (agora / máx.)</span></div>
+      </div>
+      <div class="grid small">
+        <div><b id="k-gap">—</b><span>Menor folga entre carros</span></div>
+        <div><b id="k-ls">—</b><span>Menor folga até o LS</span></div>
+        <div><b id="k-wait">—</b><span>Espera do box na posição inicial</span></div>
+        <div><b id="k-cycle">—</b><span>Ciclo medido de um box</span></div>
+      </div>
+
+      <h3>Boxes</h3>
+      <table class="cells boxes">
+        <thead><tr><th scope="col">Box</th><th scope="col">Estado</th><th scope="col">Ciclos</th><th scope="col">Conectado</th></tr></thead>
+        <tbody id="box-rows"></tbody>
+      </table>
+      <p class="note">Cada box espera na posição inicial; quando a moto chega, o operador puxa os cabos e o box acompanha a esteira pelo encoder. No fim do processo o console sobe e o box volta pela reta de retorno, mantendo a folga mínima de 300 mm do box da frente.</p>
+      <ul class="log" id="log" aria-label="Últimos eventos"></ul>
+    </section>
+
+    <section id="pane-calc" role="tabpanel" aria-labelledby="tab-calc" hidden>
       <header><span>Ciclo de um box</span><span class="live">cálculo</span></header>
       <table class="cells cmp">
-        <thead><tr><th scope="col">Tact 19 s</th><th scope="col">Figura B</th><th scope="col">Oval real</th></tr></thead>
+        <thead><tr><th scope="col" id="calc-tact">Tact 19 s</th><th scope="col">Figura B</th><th scope="col">Oval real</th></tr></thead>
         <tbody id="c-rows"></tbody>
       </table>
       <p class="note" id="c-note"></p>
@@ -95,7 +125,7 @@
         <tbody id="t-rows"></tbody>
       </table>
       <p class="note" id="e-note"></p>
-      <p class="warn">Estimativas a confirmar com a Honda: velocidade nas curvas de 250 mm, tempos de subida, descida e conexão, e altura do trilho. A cena mostra o instante da figura B; a animação entra na próxima etapa.</p>
+      <p class="warn">Estimativas a confirmar com a Honda: velocidade nas curvas de 250 mm, tempos de subida e descida do console, de conexão e de desconexão, e altura do trilho.</p>
     </section>
 
     <section id="pane-mde" role="tabpanel" aria-labelledby="tab-mde" hidden>
@@ -103,6 +133,36 @@
       <table class="cells"><tbody id="m-rows"></tbody></table>
       <p class="note">Cores do MDE: partes fixas em Verde Nilo (10GY 6/6), proteções em amarelo (5Y 8/12) e partes móveis em laranja (2.5YR 6/14). Torre de 4 luzes: verde (ligado), amarelo (manual ou set up), vermelho (falha) e branco (automático).</p>
       <p class="note">Motocicletas genéricas, em três portes (150 a 500 cc), representando o mix K3H, K1S, K99, OFF160, GB350 e GB500.</p>
+    </section>
+
+    <section id="pane-par" role="tabpanel" aria-labelledby="tab-par" hidden>
+      <form id="params" class="params">
+        <p class="warn">Valores do MDE e estimativas da Conecthus. Ao aplicar, a simulação reinicia.</p>
+        <fieldset>
+          <legend>Linha</legend>
+          <div class="two">
+            <label>Tact (s)<input id="p-tact" type="number" min="19" max="100" step="1" inputmode="numeric"></label>
+            <label>Processo LET (s)<input id="p-test" type="number" min="10" max="120" step="any" inputmode="decimal"></label>
+          </div>
+          <p class="hint">Processo: tempo conectado à moto, com a conexão e a desconexão (figura B: 42,99 s).</p>
+        </fieldset>
+        <fieldset>
+          <legend>Transportador</legend>
+          <div class="two">
+            <label>Boxes no trilho<input id="p-boxes" type="number" min="2" max="6" step="1" inputmode="numeric"></label>
+            <label>Subir/descer (s)<input id="p-lift" type="number" min="0.5" max="15" step="any" inputmode="decimal"></label>
+          </div>
+          <div class="two">
+            <label>Retorno (mm/s)<input id="p-ret" type="number" min="100" max="1500" step="any" inputmode="numeric"></label>
+            <label>Nas curvas (mm/s)<input id="p-curve" type="number" min="50" max="1000" step="any" inputmode="numeric"></label>
+          </div>
+        </fieldset>
+        <div class="actions">
+          <button type="submit" id="p-apply">Aplicar e reiniciar</button>
+          <button type="button" id="p-reset">Valores do MDE</button>
+          <span id="p-status" role="status"></span>
+        </div>
+      </form>
     </section>
 
     <footer>Arraste para girar · role para zoom · botão direito move<br><br>

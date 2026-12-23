@@ -57,8 +57,10 @@ export const CYCLE = {
   curveSpeed: 0.2,
   /** Console up at the end and down at the start (estimativa). */
   liftTime: 3,
-  /** Operator: pull the cables and start (estimativa). */
-  connect: 3,
+  /** Inside the 42,99 s: the operator pulls the cables and connects (the box already follows), estimativa. */
+  connect: 4,
+  /** Inside the 42,99 s: the LET signals the end, the operator disconnects and puts the cables back, estimativa. */
+  disconnect: 4,
   /** Cycle total of figure B: 42,99 s connected + 12,90 s return = 55,89 s. */
   mdeReturn: 12.9,
   mdeTotal: 55.89,
@@ -72,30 +74,45 @@ export const lineSpeed = (tact: number) => LINE.pitch / tact;
 /** Perimeter of the oval: two straights and two half circles. */
 export const ovalLength = () => 2 * OVAL.straight + 2 * Math.PI * R_CURVE;
 
-/** Distance the console travels connected to the motorcycle during the LET test. */
+/** Parameters a user can change on the page (the defaults are the MDE values and the estimates above). */
+export interface LetParams {
+  tact: number;
+  /** Connected time per motorcycle (figure B: 42,99 s, connection and disconnection included). */
+  test: number;
+  returnSpeed: number;
+  curveSpeed: number;
+  liftTime: number;
+  /** Boxes on the rail (the others are off at the set-up station). */
+  boxes: number;
+}
+export const DEFAULT_PARAMS: LetParams = { tact: 19, test: CYCLE.test, returnSpeed: CYCLE.returnSpeed, curveSpeed: CYCLE.curveSpeed, liftTime: CYCLE.liftTime, boxes: OVAL.boxes };
+const withTact = (tact: number): LetParams => ({ ...DEFAULT_PARAMS, tact });
+
+/** Distance the console travels connected to the motorcycle. */
 export const processDistance = (tact: number, test = CYCLE.test) => lineSpeed(tact) * test;
 
-/** What is left of the useful travel when the test ends: the time the operator still has to disconnect. */
+/** What is left of the useful travel when the process ends: how late the operator may still disconnect. */
 export function endMargin(tact: number, test = CYCLE.test) {
   const d = OVAL.useful - processDistance(tact, test);
   return { metres: d, seconds: d / lineSpeed(tact) };
 }
 
 /**
- * Real way back on the oval, from where the test ends to the start position: the rest of the advance straight,
+ * Real way back on the oval, from where the process ends to the start position: the rest of the advance straight,
  * the first curve, the return straight and the second curve (the figure B counts only 5158 mm).
  */
-export function returnPath(tact: number, test = CYCLE.test) {
+export function returnPath(p: LetParams) {
   const curves = 2 * Math.PI * R_CURVE;
-  const straights = ovalLength() - curves - processDistance(tact, test);
-  return { metres: straights + curves, seconds: straights / CYCLE.returnSpeed + curves / CYCLE.curveSpeed };
+  const straights = ovalLength() - curves - processDistance(p.tact, p.test);
+  return { metres: straights + curves, seconds: straights / p.returnSpeed + curves / p.curveSpeed };
 }
 
-/** Full cycle of one console and how many must circulate so that one is ready every tact. */
-export function cycleOf(tact: number, test = CYCLE.test) {
-  const back = returnPath(tact, test);
-  const total = CYCLE.connect + test + CYCLE.liftTime + back.seconds + CYCLE.liftTime;
-  return { total, back, need: Math.ceil(total / tact), connectedMax: Math.ceil(test / tact) };
+/** Full cycle of one console (connected, up, back, down) and how many must circulate so one is ready every tact. */
+export function cycleOf(p: LetParams | number) {
+  const q = typeof p === 'number' ? withTact(p) : p;
+  const back = returnPath(q);
+  const total = q.test + q.liftTime + back.seconds + q.liftTime;
+  return { total, back, need: Math.ceil(total / q.tact), connectedMax: Math.ceil(q.test / q.tact) };
 }
 
 /** Motorcycles per hour and per day at a tact. */

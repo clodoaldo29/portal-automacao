@@ -355,20 +355,17 @@ export function createLetCell(scene: THREE.Scene, M: Materials, font: string) {
   const motoRoot = new THREE.Group();
   scene.add(motoRoot);
   const kinds = MOTOS.map(m => m.id);
-  /** Motorcycle n (any integer) at x on the conveyor: the kind repeats so the line shows the mix. */
-  function moto(n: number) {
-    while (motos.length <= n) {
-      const m = makeMoto(M, kinds[motos.length % kinds.length]);
-      motoRoot.add(m.g);
-      motos.push(m);
-    }
-    return motos[n];
-  }
+  /** Motorcycles on the line are drawn from a pool (one more than fits on the conveyor, a multiple of the 3 kinds). */
+  const POOL = 12;
+  for (let i = 0; i < POOL; i++) { const m = makeMoto(M, kinds[i % kinds.length]); m.g.visible = false; motoRoot.add(m.g); motos.push(m); }
+  const moto = (n: number) => motos[((n % POOL) + POOL) % POOL];
+  /** Motorcycle n (any integer) at x on the conveyor; hidden off the conveyor. */
   function setMoto(n: number, x: number) {
     const m = moto(n);
     m.g.position.set(x, LINE.top, 0);
-    m.g.visible = x < LINE.x0 + 0.5 && x > LINE.x1 - 0.5;
+    m.g.visible = x < LINE.x0 + 0.3 && x > LINE.x1 - 0.3;
   }
+  const hideMotos = () => motos.forEach(m => (m.g.visible = false));
   /** Scroll the slats with the line (distance travelled in metres). */
   const setLinePos = (d: number) => { slatTex.offset.x = d / 0.5; };
 
@@ -398,6 +395,6 @@ export function createLetCell(scene: THREE.Scene, M: Materials, font: string) {
 
   const operators = Array.from({ length: 4 }, () => { const o = makeOperator(M); o.g.rotation.y = Math.PI; scene.add(o.g); return o; });
 
-  return { oval, boxes, setBox, setMoto, setCable, setLinePos, operators, tower, sensor, setupX, panelX, panelZ, statics };
+  return { oval, boxes, setBox, setMoto, hideMotos, POOL, setCable, setLinePos, operators, tower, sensor, setupX, panelX, panelZ, statics };
 }
 export type LetCell = ReturnType<typeof createLetCell>;
