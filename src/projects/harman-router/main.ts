@@ -142,7 +142,7 @@ function scenarios() {
     tr.insertCell().textContent = `${vd.margin >= 0 ? '+' : ''}${num(vd.margin, 2)} m`;
     const s = tr.insertCell(); s.textContent = vd.ok; s.className = vd.ok === 'atende' ? 'met' : vd.ok === 'no limite' ? 'short' : 'no';
   }
-  $('reach-note').textContent = `Layout em cata-vento no pior caso das medidas publicadas: cada lado tem ${num(FACE_LEN, 2)} m (esteira, ICT, Router, caixas NOK e OK na vertical), a ${num(HALF, 2)} m do eixo do robô; o loader e o console da Router ficam atrás, no corredor do operador. Ponto mais distante do flange: ${num(need.r, 2)} m do eixo do robô (${need.where}). Alcance do catálogo (KUKA até o centro do punho, UR até o flange), na altura do ombro; folga de 0,15 m para as alturas de trabalho. Com um robô para os três pares, só o KR 20 R3100 atende; ele roda a cena 3D, que confirma cada ponto e a folga de colisão. Um robô menor por par alcançaria cada par sozinho (estudo à parte).`;
+  $('reach-note').textContent = `Layout em cata-vento no pior caso das medidas publicadas: cada lado tem ${num(FACE_LEN, 2)} m (esteira, ICT, Router, caixas OK e NOK na vertical), a ${num(HALF, 2)} m do eixo do robô; o loader e o console da Router ficam atrás, no corredor do operador. Ponto mais distante do flange: ${num(need.r, 2)} m do eixo do robô (${need.where}). Alcance do catálogo (KUKA até o centro do punho, UR até o flange), na altura do ombro; folga de 0,15 m para as alturas de trabalho. Com um robô para os três pares, só o KR 20 R3100 atende; ele roda a cena 3D, que confirma cada ponto e a folga de colisão. Um robô menor por par alcançaria cada par sozinho (estudo à parte).`;
 }
 scenarios();
 

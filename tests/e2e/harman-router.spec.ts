@@ -6,9 +6,9 @@ import { expect, test, type Page } from '@playwright/test';
 // The robot must reach every point (IK error under 1 cm) and never touch anything, not even itself: the collision check
 // (src/sim/robots/collision.ts) must report a positive clearance during the whole run.
 // When the cell logic, the layout or its defaults change on purpose, re-measure and update in the same commit.
-// Measured 23/12/2026 (KR 20 R3100 speeds from KUKA's data sheet; NOK and OK boxes lengthwise side by side): 54 WCM BOT,
-// 14.3 Toyota TAS 700 (57 boards), 19 R1 (57 boards) per hour; the robot busy 100%.
-const REFERENCE = { minutes: 60, boards: [54, 57, 57], nok: 2 };
+// Measured 23/12/2026 (KR 20 R3100 speeds from KUKA's data sheet; OK and NOK boxes lengthwise side by side, NOK in the
+// corner): 55 WCM BOT, 14.8 Toyota TAS 700 (59 boards), 19.3 R1 (58 boards) per hour; the robot busy 100%.
+const REFERENCE = { minutes: 60, boards: [55, 59, 58], nok: 2 };
 
 type Cell = {
   step: (dt: number) => void;

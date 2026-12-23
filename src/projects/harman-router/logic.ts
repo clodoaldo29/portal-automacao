@@ -2,7 +2,7 @@
 //
 // One robot in the middle serves three pairs laid out as a pinwheel around it (HARMAN's sketch of 23/12/2026): each
 // side holds one pair in the order of its flow — magazine loader and conveyor, ICT, Router (SCHUNK SAR-1300, two
-// trays), NOK box, OK box — and the operator works behind the machines, out of the robot's reach. Flow of each board:
+// trays), OK box, NOK box — and the operator works behind the machines, out of the robot's reach. Flow of each board:
 // end of the conveyor → ICT (retest by re-seating the board, as many times as allowed) → OK: Router → OK box; NOK: NOK
 // box. Boards without an ICT step (LA DCM; Main and Connector of the Toyota TAS
 // 700) go from the conveyor straight to the Router. The Router cuts on one tray while the robot unloads and loads the
@@ -68,19 +68,19 @@ export const DEFAULT_PARAMS: RouterParams = {
 /**
  * OK and NOK boxes (KLT 600 × 400 with the PCBA insert, as in HARMAN's photo): the box stands lengthwise (600 mm going
  * out from the side's line), the insert has two channels along it, the boards stand across them (long side along the
- * side) in the slots. The robot reaches 13 slots of each channel of the OK box (in the corner: the ones at the far end
- * are out of reach) and 11 of the NOK box (it fills them with head B, from the inner one outward, so head A only passes
- * over empty ones).
+ * side) in the slots. The robot reaches 20 slots of each channel of the OK box (all of them) and 5 of the NOK box, in
+ * the corner (it fills them with head B, from the inner one outward, so head A only passes over empty ones; the ones
+ * farther out are out of reach). NOK boards are few (a couple per hour in the whole cell).
  */
-export const BOX_COLS = 2, BOX_PER_COL = 13, BOX_SLOTS = BOX_COLS * BOX_PER_COL;
-export const NOK_PER_COL = 11, NOK_SLOTS = BOX_COLS * NOK_PER_COL;
+export const BOX_COLS = 2, BOX_PER_COL = 20, BOX_SLOTS = BOX_COLS * BOX_PER_COL;
+export const NOK_PER_COL = 5, NOK_SLOTS = BOX_COLS * NOK_PER_COL;
 
 // ---------- layout (shared with the 3D cell) ----------
 /**
  * Pinwheel (HARMAN's sketch): one pair on each of three sides of a square around the robot, each side starting where
  * the previous one ends. Pair 01 on the west side (its flow runs north), pair 02 on the north side (runs east), pair 03
  * on the east side (runs south); the south side is open, closed by the cage door. Along each side, in the order of the
- * flow: conveyor (fed by the magazine loader behind it), ICT, Router, NOK box, OK box. The operator works behind the
+ * flow: conveyor (fed by the magazine loader behind it), ICT, Router, OK box, NOK box. The operator works behind the
  * machines: feeds the loader, uses the Router's console (behind the machine) and swaps the boxes. Robot axis at the
  * origin (x east, z south).
  *
@@ -94,7 +94,7 @@ export const NOK_PER_COL = 11, NOK_SLOTS = BOX_COLS * NOK_PER_COL;
  *   shuttle 730 mm in front (the older one, the longer); 1930 high + 350 stack light; trays at 930 mm (the newer one).
  *   Two trays side by side: one cuts while the other is unloaded and loaded. The console (565 mm, the older one's) stands
  *   behind the machine, on the operator's side.
- * - NOK and OK boxes, side by side: KLT 600 × 400 × 220 mm lengthwise on stands (rim at 950 mm), the PCBA insert with
+ * - OK and NOK boxes, side by side: KLT 600 × 400 × 220 mm lengthwise on stands (rim at 950 mm), the PCBA insert with
  *   two channels; the operator takes them out from behind, through a light curtain (KUKA SafeOperation keeps the robot
  *   out of the boxes' zone while it is interrupted).
  * Each station is described along its side: `w` along it, `d` from the side's line outward, `s`/`dd` of the point the
@@ -107,11 +107,11 @@ export const LAYOUT = {
   ict: { w: 0.889, d: 1.105, top: 0.95, s: 0.4445, dd: 0.3, jigY: 1.0 },
   router: { body: 1.325, w: 1.325, console: [0.8, 0.565] as const, shuttle: 0.73, depth: 1.386, h: 1.93, lampH: 0.35, trayS: [0.3625, 0.9625], dd: 0.35, trayW: 0.45, trayL: 0.5, trayY: 0.93, run: 0.85 },
   /** OK box: slots from the farthest the robot reaches (dd0) inward. NOK box: from dd0 outward. */
-  box: { ...KLT_BOX, dd0: 0.45 },
+  box: { ...KLT_BOX, dd0: 0.575 },
   nok: { ...KLT_BOX, dd0: 0.135 },
 } as const;
 export type At = 'feed' | 'ict' | 'router' | 'box' | 'nok';
-export const STATION_ORDER: At[] = ['feed', 'ict', 'router', 'nok', 'box'];
+export const STATION_ORDER: At[] = ['feed', 'ict', 'router', 'box', 'nok'];
 /** Where each station starts along its side (m from the side's first end). */
 export const STATION_START: Record<At, number> = (() => {
   const out = {} as Record<At, number>;
@@ -119,7 +119,7 @@ export const STATION_START: Record<At, number> = (() => {
   for (const at of STATION_ORDER) { out[at] = s; s += LAYOUT[at].w + LAYOUT.gap; }
   return out;
 })();
-export const FACE_LEN = STATION_START.box + LAYOUT.box.w;
+export const FACE_LEN = STATION_START.nok + LAYOUT.nok.w;
 /** Distance from the robot axis to each side's line (the square's half side; a gap at each corner). */
 export const HALF = (FACE_LEN + LAYOUT.gap) / 2;
 /** Sides of the pinwheel: the first end of the side's line (o), the flow direction along it (t) and the outward normal (n). */
