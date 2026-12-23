@@ -27,11 +27,11 @@ import {
 
 /**
  * Robot of the 3D cell: the base turned on its pedestal so the cycle's base turn sits in the middle of A1's range, the
- * gripper turned 180° on the flange (A6 ±350°). Joint limits: KUKA's data sheet (RoboDK model).
+ * gripper turned 180° on the flange (A6 ±350°). Joint limits: KUKA's data sheet (0000-334-944 V6.1).
  */
 export const ROBOTS = {
   kr20: { label: 'KUKA KR 20 R3100', model: KR20_R3100, pedW: 0.75, iters: 45, baseYaw: -90, flip: true,
-    limits: [[-185, 185], [-175, 60], [-120, 170], [-350, 350], [-125, 125], [-350, 350]] as [number, number][] },
+    limits: [[-185, 185], [-175, 60], [-120, 170], [-350, 350], [-130, 130], [-350, 350]] as [number, number][] },
 } satisfies Record<RobotId, { label: string; model: URModel; pedW: number; iters: number; baseYaw: number; flip: boolean; limits: [number, number][] }>;
 export type CellRobotId = keyof typeof ROBOTS;
 /**

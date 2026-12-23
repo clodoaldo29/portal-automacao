@@ -449,14 +449,16 @@ export type Core = ReturnType<typeof createCore>;
  * How the robot moves: `move` scales every move (as on the other HARMAN pages: KUKA KR 10 R1440-2 0.42, UR20 0.8);
  * `tuck` is the tool radius while the base turns, `safe` the flange height then (m above the floor), `shoulder` the
  * planner's shoulder height (0.74 m above the pedestal).
- * KUKA KR 20 R3100 (KR IONTEC, 3.1 m): its joint speeds are not published for this model; a long arm turns slower than
- * the KR CYBERTECH ones → 0.7. PROVISIONAL: real cycle times depend on the programmed speeds and accelerations.
+ * KUKA KR 20 R3100 (KR IONTEC, 3.1 m), data sheet 0000-334-944 V6.1: speeds with the rated payload A1 180, A2 165,
+ * A3 160, A4 360, A5 360, A6 630 °/s. As on the other HARMAN pages, the scale comes from the main axes against the
+ * UR10e's (120/120/180 °/s, scale 0.75): 1.25 × as fast → 0.6. PROVISIONAL: real cycle times depend on the programmed
+ * speeds and accelerations.
  */
 export interface Motion { move: number; tuck: number; safe: number; shoulder: number }
 export type RobotId = 'kr20';
 export const PEDESTAL: Record<RobotId, number> = { kr20: 0.8 };
 export const MOTION: Record<RobotId, Motion> = {
-  kr20: { move: 0.7, tuck: 0.95, safe: 1.9, shoulder: PEDESTAL.kr20 + 0.74 },
+  kr20: { move: 0.6, tuck: 0.95, safe: 1.9, shoulder: PEDESTAL.kr20 + 0.74 },
 };
 /** Gripper: flange → grip point (a flat board); how high the tool comes down from; the two heads 0.2 m apart; the
  *  board turned upright hangs from 0.18 m under the flange (its top edge). */
