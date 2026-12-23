@@ -113,20 +113,22 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
     k.part(`esteira 0${i + 1}`, sc, fy / 2 + 0.02, G.d / 2, G.w - 0.1, fy - 0.04, G.d, null);
     k.add(box(G.w - 0.1, 0.06, G.d, cab), sc, fy - 0.03, G.d / 2);
     for (const ds of [-1, 1]) for (const dd of [0.08, G.d - 0.08]) k.add(box(0.04, fy - 0.06, 0.04, M.alu), sc + ds * (G.w / 2 - 0.1), (fy - 0.06) / 2, dd);
+    // rails 6 mm under the boards, the belts on them (their tops 1 mm under the boards: no two faces in one plane)
     for (const ds of [-1, 1]) {
-      k.part(`trilho da esteira 0${i + 1}`, sc + ds * G.rail, (fy + G.y - 0.002) / 2, G.d / 2, 0.03, G.y - 0.002 - fy, G.d, M.aluDark);
-      k.add(box(0.02, 0.004, G.d - 0.02, belt), sc + ds * G.rail, G.y - 0.004, G.d / 2);
+      k.part(`trilho da esteira 0${i + 1}`, sc + ds * G.rail, (fy + G.y - 0.006) / 2, G.d / 2, 0.03, G.y - 0.006 - fy, G.d, M.aluDark);
+      k.add(box(0.02, 0.004, G.d - 0.02, belt), sc + ds * G.rail, G.y - 0.003, G.d / 2);
     }
-    k.part(`batente da esteira 0${i + 1}`, sc, G.y - 0.012, 0.015, 0.2, 0.02, 0.02, M.yellow);
+    k.part(`batente da esteira 0${i + 1}`, sc, G.y - 0.004, 0.015, 0.24, 0.02, 0.02, M.yellow);
     // loader: base cabinet, aluminium frame with the magazine on its elevator, pusher, touch screen at the outer end
     const L0 = G.d, ld = G.loader, lc = L0 + ld.d / 2;
     k.part(`loader 0${i + 1}`, sc, 0.3, lc, ld.w, 0.6, ld.d, cab);
-    for (const ds of [-1, 1]) for (const dd of [L0 + 0.02, L0 + ld.d - 0.02]) k.add(box(0.035, ld.h - 0.6, 0.035, M.alu), sc + ds * (ld.w / 2 - 0.02), 0.6 + (ld.h - 0.6) / 2, dd);
-    for (const ds of [-1, 1]) k.add(box(0.006, ld.h - 0.65, ld.d - 0.04, glass), sc + ds * (ld.w / 2 - 0.004), 0.6 + (ld.h - 0.6) / 2, lc);
+    for (const ds of [-1, 1]) for (const dd of [L0 + 0.02, L0 + ld.d - 0.02]) k.add(box(0.035, ld.h - 0.605, 0.035, M.alu), sc + ds * (ld.w / 2 - 0.02), 0.6 + (ld.h - 0.605) / 2, dd);
+    for (const ds of [-1, 1]) k.add(box(0.006, ld.h - 0.65, ld.d - 0.08, std(0xe5e7eb, 0.1, 0.6)), sc + ds * (ld.w / 2 - 0.006), 0.6 + (ld.h - 0.6) / 2, lc);
     k.part(`loader 0${i + 1}`, sc, ld.h - 0.015, lc, ld.w, 0.03, ld.d, M.aluDark);
-    const [ml, mw, mh] = G.magazine, md = L0 + 0.12 + ml / 2;
-    k.add(box(mw, mh, ml, std(0x2b2f36, 0.3, 0.55)), sc, G.y + 0.02, md);
-    for (let n = 0; n < 12; n++) k.add(box(mw - 0.02, 0.004, ml + 0.004, std(0x9aa1a9, 0.4, 0.4)), sc, G.y + 0.02 - mh / 2 + 0.04 + n * 0.042, md);
+    // the magazine on its elevator, its top 20 mm under the loader's top plate
+    const [ml, mw, mh] = G.magazine, md = L0 + 0.12 + ml / 2, my = ld.h - 0.05 - mh / 2;
+    k.add(box(mw, mh, ml, std(0x2b2f36, 0.3, 0.55)), sc, my, md);
+    for (let n = 0; n < 12; n++) k.add(box(mw - 0.02, 0.004, ml + 0.006, std(0x9aa1a9, 0.4, 0.4)), sc, my - mh / 2 + 0.043 + n * 0.042, md);
     k.add(box(0.2, 0.03, 0.03, M.blue), sc, G.y, md + ml / 2 + 0.08); // pusher
     k.add(box(0.3, 0.22, 0.03, M.black), sc + 0.2, 1.05, L0 + ld.d + 0.02);
     k.rear(box(0.27, 0.19, 0.004, std(0x1e3a5f, 0.1, 0.3)), sc + 0.2, 1.05, L0 + ld.d + 0.036);
@@ -205,10 +207,11 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
     k.front(box(R.body - 0.1, 0.12, 0.01, M.black), sb, baseH + 0.06, R.shuttle - 0.004); // slot the trays slide through
     k.front(box(0.9, 0.5, 0.01, std(0x3a3f47, 0.3, 0.5)), sb, 1.45, R.shuttle - 0.006);
     k.front(box(0.86, 0.46, 0.01, glass), sb, 1.45, R.shuttle - 0.012);
-    if (newer) { k.front(box(R.body, 0.14, 0.012, trim), sb, R.h - 0.12, R.shuttle - 0.007); k.front(box(R.body, 0.3, 0.012, trim), sb, baseH - 0.2, -0.007); }
-    else for (const ds of [-1, 1]) k.front(box(0.035, R.h - 0.1, 0.012, std(0x9aa1a9, 0.3, 0.5)), sb + ds * (R.body / 2 - 0.0175), R.h / 2, R.shuttle - 0.007);
-    k.front(plate('SCHUNK', 0.3, 0.075, '#123a6b', '#ffffff'), s0 + 0.25, 1.86, R.shuttle - 0.014);
-    k.front(plate(`ROUTER 0${i + 1}`, 0.36, 0.075), s0 + R.body - 0.3, 1.86, R.shuttle - 0.014);
+    // trims and strips 4 mm inside the body's sides (never in the plane of a side), the plates 7 mm in front of them
+    if (newer) { k.front(box(R.body - 0.008, 0.14, 0.012, trim), sb, R.h - 0.12, R.shuttle - 0.007); k.front(box(R.body - 0.008, 0.3, 0.012, trim), sb, baseH - 0.2, -0.007); }
+    else for (const ds of [-1, 1]) k.front(box(0.035, R.h - 0.1, 0.012, std(0x9aa1a9, 0.3, 0.5)), sb + ds * (R.body / 2 - 0.0215), R.h / 2, R.shuttle - 0.007);
+    k.front(plate('SCHUNK', 0.3, 0.075, '#123a6b', '#ffffff'), s0 + 0.25, 1.86, R.shuttle - 0.02);
+    k.front(plate(`ROUTER 0${i + 1}`, 0.36, 0.075), s0 + R.body - 0.3, 1.86, R.shuttle - 0.02);
     // console behind the body (operator screen and keyboard facing the operator's aisle)
     const [cw, cd] = R.console, cdd = R.shuttle + R.depth + L.gap + cd / 2;
     k.part(`console da Router 0${i + 1}`, sb, 0.55, cdd, cw, 1.1, cd, std(0xdfe3e7, 0.1, 0.5));
