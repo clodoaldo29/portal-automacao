@@ -22,3 +22,8 @@ table.boxes tr.off td { color: var(--muted); }
 #b-speed { min-width: 3.3em; } #b-play { min-width: 4.9em; }
 .kpi .tabs { grid-template-columns: repeat(4, auto); }
 .kpi .tabs button { padding-left: 3px; padding-right: 3px; font-size: 13px; }
+table.sig td:first-child { width: 110px; color: var(--muted); }
+table.sig td.ng { color: #f08a8a; font-weight: 700; }
+table.sig td.warn { color: #f0c060; font-weight: 700; }
+.dock button:disabled { opacity: .45; cursor: default; }
+#b-estop[aria-pressed="true"], #b-fire[aria-pressed="true"] { background: #c62828; color: #fff; }

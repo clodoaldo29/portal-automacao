@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createOval } from '../../src/projects/honda-let/cell';
 import { CYCLE, OVAL, cycleOf, endMargin, lineSpeed, ovalLength, processDistance } from '../../src/projects/honda-let/config';
-import { L, S_LS, createLetSim, meanInterval } from '../../src/projects/honda-let/logic';
+import { L, LS_RELEASE, SWAP_TIME, S_LS, createLetSim, meanInterval } from '../../src/projects/honda-let/logic';
 
 describe('Honda LET · cálculo do ciclo', () => {
   it('tact 19 s com passo 2380 mm dá 125,3 mm/s, como no texto do MDE', () => {
@@ -68,5 +68,99 @@ describe('Honda LET · simulação', () => {
   it('os boxes nunca se ultrapassam nem saem do oval', () => {
     const { sim } = measure(19, 6, 10);
     for (const b of sim.active()) { expect(b.s).toBeGreaterThanOrEqual(0); expect(b.s).toBeLessThan(L); }
+  });
+});
+
+/** A line already running for 2 minutes. */
+function warm(boxes = 6) {
+  const sim = createLetSim({ tact: 19, boxes });
+  for (let i = 0; i < 30 * 120; i++) sim.step(1 / 30);
+  sim.resetStats();
+  return sim;
+}
+const run = (sim: ReturnType<typeof createLetSim>, seconds: number) => { for (let i = 0; i < 30 * seconds; i++) sim.step(1 / 30); };
+
+describe('Honda LET · eventos do MDE', () => {
+  it('cabo preso: aviso sonoro perto do fim, a esteira para no LS e retoma sozinha depois da desconexão', () => {
+    const sim = warm();
+    expect(sim.cableStuck()).toBe(true);
+    const late = sim.boxes.find(b => b.late)!;
+    let buzzed = false, stopped = false;
+    for (let i = 0; i < 30 * 60 && (late.late || !stopped); i++) {
+      sim.step(1 / 30);
+      const g = sim.signals();
+      if (g.buzzer) buzzed = true;
+      if (!g.lineRunning) { stopped = true; expect(g.fault).toBe(true); expect(sim.lsBox).toBe(late); }
+    }
+    expect(buzzed).toBe(true);
+    expect(stopped).toBe(true);
+    expect(sim.stats.lsHits).toBe(1);
+    expect(late.s).toBeCloseTo(S_LS, 6);
+    expect(sim.signals().lineRunning).toBe(true);
+    expect(sim.stats.stopByLetT).toBeGreaterThan(LS_RELEASE - 0.1);
+    run(sim, 300);
+    expect(sim.stats.missed).toBe(0);
+  });
+
+  it('parada da esteira: os boxes conectados param junto e retomam junto', () => {
+    const sim = warm();
+    sim.holdLine(true);
+    // the LET test keeps its own clock: a box may still finish while the line stands; those still connected do not move
+    const before = new Map(sim.boxes.filter(b => b.state === 'process').map(b => [b.id, b.s]));
+    run(sim, 10);
+    const still = sim.boxes.filter(b => b.state === 'process' && before.has(b.id));
+    expect(still.length).toBeGreaterThan(0);
+    for (const b of still) expect(b.s).toBe(before.get(b.id));
+    expect(sim.signals().lineRunning).toBe(false);
+    expect(sim.signals().fault).toBe(false);
+    sim.holdLine(false);
+    run(sim, 300);
+    expect(sim.stats.missed).toBe(0);
+    expect(sim.stats.stopByLetT).toBe(0);
+  });
+
+  it('falha no troller: o box sai no set up, a linha segue com 5 sem perder moto, e ele volta trocado', () => {
+    const sim = warm();
+    sim.trolleyFault();
+    let swapped = false;
+    for (let i = 0; i < 30 * (SWAP_TIME + 120); i++) {
+      sim.step(1 / 30);
+      if (sim.boxes.some(b => b.state === 'swap')) { swapped = true; expect(sim.signals().setup).toBe(true); }
+    }
+    expect(swapped).toBe(true);
+    expect(sim.stats.swaps).toBe(1);
+    expect(sim.stats.missed).toBe(0);
+    expect(sim.boxes.every(b => !b.fault && b.state !== 'swap')).toBe(true);
+    expect(sim.stats.minGap).toBeGreaterThan(0);
+  });
+
+  it('incêndio: trilho desligado e esteira parada; só volta depois de normalizar e rearmar', () => {
+    const sim = warm();
+    sim.fire(true);
+    const s0 = sim.boxes.map(b => b.s);
+    run(sim, 5);
+    expect(sim.boxes.map(b => b.s)).toEqual(s0);
+    expect(sim.signals().railPower).toBe(false);
+    expect(sim.rearm()).toBe(false); // the signal is still there
+    sim.fire(false);
+    run(sim, 2);
+    expect(sim.signals().lineRunning).toBe(false);
+    expect(sim.rearm()).toBe(true);
+    expect(sim.signals().lineRunning).toBe(true);
+    expect(sim.signals().railPower).toBe(true);
+  });
+
+  it('emergência: tudo para; volta com destravar e rearme', () => {
+    const sim = warm();
+    sim.emergency(true);
+    const d0 = sim.d;
+    run(sim, 5);
+    expect(sim.d).toBe(d0);
+    expect(sim.signals().fault).toBe(true);
+    sim.emergency(false);
+    expect(sim.signals().lineRunning).toBe(false);
+    expect(sim.rearm()).toBe(true);
+    run(sim, 5);
+    expect(sim.d).toBeGreaterThan(d0);
   });
 });

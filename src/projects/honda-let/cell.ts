@@ -220,9 +220,18 @@ function makeTower(parent: THREE.Object3D, M: Materials, x: number, y: number, z
     return { mat, gl };
   });
   g.add(at(cyl(0.075, 0.075, 0.04, M.dark, 16), 0, 0.9, 0));
-  g.add(at(cyl(0.06, 0.06, 0.08, M.dark, 16), 0, 0.34, 0)); // buzzer (sinal sonoro, item 36)
-  /** on: [green, amber, red, white]. */
-  const set = (on: boolean[]) => lamps.forEach((l, i) => { l.mat.emissiveIntensity = on[i] ? 2.2 : 0.05; l.gl.visible = on[i]; });
+  const buzzMat = std(0x2a2d33, 0.3, 0.5, { emissive: 0xffb020, emissiveIntensity: 0 });
+  g.add(at(cyl(0.06, 0.06, 0.08, buzzMat, 16), 0, 0.34, 0)); // buzzer (sinal sonoro, item 36)
+  const buzzGlow = glow(0xffb020, 0.6);
+  buzzGlow.position.set(0, 0.34, 0);
+  buzzGlow.visible = false;
+  g.add(buzzGlow);
+  /** on: [green, amber, red, white]; buzz: the buzzer sounding (drawn as a pulsing glow). */
+  const set = (on: boolean[], buzz = false) => {
+    lamps.forEach((l, i) => { l.mat.emissiveIntensity = on[i] ? 2.2 : 0.05; l.gl.visible = on[i]; });
+    buzzMat.emissiveIntensity = buzz ? 1.5 : 0;
+    buzzGlow.visible = buzz;
+  };
   return { g, set };
 }
 
@@ -395,6 +404,13 @@ export function createLetCell(scene: THREE.Scene, M: Materials, font: string) {
 
   const operators = Array.from({ length: 4 }, () => { const o = makeOperator(M); o.g.rotation.y = Math.PI; scene.add(o.g); return o; });
 
-  return { oval, boxes, setBox, setMoto, hideMotos, POOL, setCable, setLinePos, operators, tower, sensor, setupX, panelX, panelZ, statics };
+  /** A faulty box taken off the rail, standing on the maintenance cart of the set-up station. */
+  function setBoxOnCart(i: number) {
+    const b = boxes[i];
+    b.root.position.set(setupX, 0.85 - OVAL.consoleBottom, Z_RETURN - 0.75);
+    b.root.rotation.y = 0;
+    b.setLift(0);
+  }
+  return { oval, boxes, setBox, setBoxOnCart, setMoto, hideMotos, POOL, setCable, setLinePos, operators, tower, sensor, setupX, panelX, panelZ, statics };
 }
 export type LetCell = ReturnType<typeof createLetCell>;

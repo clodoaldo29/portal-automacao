@@ -37,6 +37,29 @@ test.describe('Honda LET · transportador aéreo', () => {
     await page.click('#tab-par');
     await page.click('#p-reset');
     await expect(page.locator('#p-boxes')).toHaveValue('6');
+    await page.click('#p-apply');
+    await page.click('#tab-kpi');
+    // events: cable still connected stops the line at the LS; emergency needs release and rearm
+    await page.click('#b-late');
+    await expect(page.locator('#b-late')).toHaveAttribute('aria-pressed', 'true');
+    await run(page, 60);
+    expect(await page.evaluate(() => (window as any).__let.sim.stats.lsHits)).toBe(1);
+    await expect(page.locator('#b-late')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#s-line')).toHaveText('Andando');
+    await expect(page.locator('#b-rearm')).toBeDisabled();
+    await page.click('#b-estop');
+    await run(page, 1);
+    await expect(page.locator('#s-line')).toContainText('Emergência');
+    await expect(page.locator('#b-rearm')).toBeDisabled();
+    await page.click('#b-estop');
+    await run(page, 1);
+    await expect(page.locator('#b-rearm')).toBeEnabled();
+    await page.click('#b-rearm');
+    await run(page, 1);
+    await expect(page.locator('#s-line')).toHaveText('Andando');
+    await page.click('#b-fault');
+    await run(page, 200);
+    expect(await page.evaluate(() => (window as any).__let.sim.stats.swaps)).toBe(1);
     await expect(page.locator('#b-labels')).toHaveAttribute('aria-pressed', 'false');
     await page.setViewportSize({ width: 1600, height: 900 });
     const rows = await page.evaluate(() => [document.querySelector('.plaque'), document.querySelector('.dock')]

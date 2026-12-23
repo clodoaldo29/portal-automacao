@@ -34,6 +34,14 @@
         <button id="b-play" aria-pressed="false">Pausar</button>
         <button id="b-speed" aria-pressed="false" title="Velocidade da simulação">1×</button>
       </div>
+      <div class="group" aria-label="Eventos">
+        <button id="b-late" aria-pressed="false" title="Cabo preso: o operador não desconecta a tempo; perto do fim toca o aviso sonoro e no LS a esteira para até ele desconectar e liberar o retorno">Cabo preso</button>
+        <button id="b-hold" aria-pressed="false" title="Parar ou retomar a esteira da linha: os boxes conectados param e retomam junto (encoder)">Esteira</button>
+        <button id="b-fault" aria-pressed="false" title="Falha no troller: o próximo box a voltar sai do trilho no set up (troca rápida) e volta trocado">Troller</button>
+        <button id="b-fire" aria-pressed="false" title="Sinal de incêndio (sprinklers): desliga o trilho energizado; depois de normalizar, exige rearme manual">Incêndio</button>
+        <button id="b-estop" aria-pressed="false" title="Botão de emergência: para tudo; depois de destravar, exige rearme">Emergência</button>
+        <button id="b-rearm" disabled title="Rearme: reset e preparativo, depois de destravar a emergência ou normalizar o sinal de incêndio">Rearme</button>
+      </div>
       <div class="group" aria-label="Exibição">
         <button id="b-labels" aria-pressed="false" title="Etiquetas com os nomes das partes">Etiquetas</button>
         <button id="b-kpi" aria-pressed="true" title="Painel de indicadores, cálculo do ciclo e parâmetros">Painel</button>
@@ -101,6 +109,18 @@
         <div><b id="k-wait">—</b><span>Espera do box na posição inicial</span></div>
         <div><b id="k-cycle">—</b><span>Ciclo medido de um box</span></div>
       </div>
+
+      <div class="grid small">
+        <div><b id="k-stop">—</b><span>Esteira parada pelo transportador</span></div>
+      </div>
+
+      <h3>Sinais</h3>
+      <table class="cells sig"><tbody>
+        <tr><td>Esteira</td><td id="s-line">—</td></tr>
+        <tr><td>Trilho</td><td id="s-rail">—</td></tr>
+        <tr><td>Sinal sonoro</td><td id="s-buzz">—</td></tr>
+        <tr><td>Modo</td><td id="s-mode">—</td></tr>
+      </tbody></table>
 
       <h3>Boxes</h3>
       <table class="cells boxes">

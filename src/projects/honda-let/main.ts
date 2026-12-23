@@ -15,7 +15,7 @@ import { FONT } from '../memory-flow/config';
 import { bar, num } from '../memory-flow/ui/format';
 import { createLetCell } from './cell';
 import { CYCLE, DEFAULT_PARAMS, LINE, OVAL, R_CURVE, X_END, Z_RETURN, cycleOf, endMargin, lineSpeed, ovalLength, perDay, processDistance, type LetParams } from './config';
-import { S_HOME, S_LS, S_WARN, X_HOME, createLetSim, meanInterval, type Box, type LetSim } from './logic';
+import { LS_RELEASE, SWAP_TIME, S_HOME, S_LS, S_WARN, X_HOME, createLetSim, meanInterval, type Box, type LetSim } from './logic';
 
 const page = createPage({ stage: { shadowFrustum: { left: -11, right: 11, top: 8, bottom: -8, near: 1, far: 60 } }, font: FONT, labelScale: 0.9, labelNear: 1.4 });
 const { stage } = page;
@@ -27,7 +27,6 @@ const cell = createLetCell(stage.scene, M, FONT);
 cell.sensor(S_HOME, 0x22c55e);
 cell.sensor(S_WARN, 0xf59e0b);
 cell.sensor(S_LS, 0xef4444);
-cell.tower.set([true, false, false, true]); // ligado + automático
 
 // ---------- parameters ----------
 const PKEY = 'honda-let.params.v1';
@@ -120,14 +119,15 @@ function operatorJobs(): Job[] {
   const conn = proc.find(b => b.tp < CYCLE.connect);
   const qr = proc.find(b => b.tp > 0.8 && b.tp < CYCLE.connect + 2.5);
   // the disconnecting operators walk to the box a little before the LET signals the end
-  const end = proc.filter(b => b.tp >= params.test - CYCLE.disconnect - 3).sort((a, b) => b.tp - a.tp);
+  // a late operator only gets there when the LS has stopped the line
+  const end = proc.filter(b => (b.late ? sim.lsBox === b : b.tp >= params.test - CYCLE.disconnect - 3)).sort((a, b) => b.tp - a.tp);
   return [conn ? { x: batteryX(conn) } : null, qr ? { x: sim.motoX(qr.moto!) - 0.45 } : null, end[0] ? { x: batteryX(end[0]) } : null, end[1] ? { x: batteryX(end[1]) } : null];
 }
 function moveOperators(dt: number, time: number) {
   const jobs = operatorJobs();
   cell.operators.forEach((o, i) => {
     const w = opWalk[i], job = jobs[i], tx = job ? job.x : OP_HOME[i], dx = tx - w.x, stepX = 1.3 * dt;
-    const walking = Math.abs(dx) > 0.05 && Math.abs(dx) > (sim.line.running ? lineSpeed(params.tact) * dt * 1.5 : 0);
+    const walking = Math.abs(dx) > 0.05 && Math.abs(dx) > (sim.signals().lineRunning ? lineSpeed(params.tact) * dt * 1.5 : 0);
     w.x = Math.abs(dx) <= stepX ? tx : w.x + Math.sign(dx) * stepX;
     o.g.position.x = w.x;
     const working = !!job && Math.abs(tx - w.x) < 0.2;
@@ -150,12 +150,17 @@ function draw(dt: number) {
     const view = cell.boxes[i];
     view.root.visible = b.state !== 'off';
     if (b.state === 'off') { cell.setCable(i, null); return; }
-    cell.setBox(i, b.s, b.lift);
-    const ready = b.state === 'home';
-    view.lampMat.emissiveIntensity = b.state === 'process' ? 1.6 : ready ? (Math.sin(simTime * 4) > 0 ? 1.2 : 0.1) : 0.08;
+    if (b.state === 'swap') cell.setBoxOnCart(i); else cell.setBox(i, b.s, b.lift);
+    const ready = b.state === 'home', blink = Math.sin(simTime * 4) > 0, alarm = sim.lsBox === b || b.fault;
+    view.lampMat.emissive.setHex(alarm ? 0xef4444 : 0x22c55e);
+    view.lampMat.color.setHex(alarm ? 0xef4444 : 0x22c55e);
+    view.lampMat.emissiveIntensity = alarm ? (blink ? 1.8 : 0.1) : b.state === 'process' ? 1.6 : ready ? (blink ? 1.2 : 0.1) : 0.08;
   });
   stage.scene.updateMatrixWorld(true);
   sim.boxes.forEach((b, i) => cell.setCable(i, b.state === 'process' ? b.moto : null));
+  // tower (items 41–44): green ligado, amber manual/set up, red falha (blinking), white automático; buzzer (item 36)
+  const g = sim.signals();
+  cell.tower.set([!sim.ctl.emergency, g.setup, g.fault && Math.sin(simTime * 8) > 0, g.auto], g.buzzer && Math.sin(simTime * 10) > 0);
 }
 
 // ---------- panel ----------
@@ -163,10 +168,15 @@ const stateText = (b: Box) => {
   switch (b.state) {
     case 'home': return 'Posição inicial · pronto';
     case 'descend': return 'Descendo na posição inicial';
-    case 'process': { const ph = sim.phaseOf(b), m = `moto #${b.moto! + 1}`; return ph === 'connect' ? `Conectando · ${m}` : ph === 'test' ? `Teste LET · ${m}` : `Desconectando · ${m}`; }
+    case 'process': {
+      const ph = sim.phaseOf(b), m = `moto #${b.moto! + 1}`;
+      if (sim.lsBox === b) return `No LS · desconectando (${n0(Math.max(0, LS_RELEASE - b.t))} s)`;
+      return ph === 'connect' ? `Conectando · ${m}` : ph === 'test' ? `Teste LET · ${m}` : ph === 'disconnect' ? `Desconectando · ${m}` : `Cabo ainda conectado · ${m}`;
+    }
     case 'lift': return 'Subindo o console';
-    case 'return': return b.waiting ? 'Fila para reentrada' : 'Retorno';
-    default: return 'Fora do trilho (set up)';
+    case 'return': return b.fault ? 'Falha no troller · indo ao set up' : b.waiting ? 'Fila para reentrada' : 'Retorno';
+    case 'swap': return b.t < SWAP_TIME ? `Troca rápida no set up (${n0(SWAP_TIME - b.t)} s)` : 'Trocado · aguardando vão no trilho';
+    default: return 'Fora do trilho (reserva)';
   }
 };
 const boxBody = $<HTMLTableSectionElement>('box-rows');
@@ -184,6 +194,18 @@ function panel() {
   $('k-ls').textContent = Number.isFinite(s.minLsMargin) ? `${n1(s.minLsMargin / lineSpeed(p.tact))} s` : '—';
   $('k-wait').textContent = s.departs.length > 1 ? `${n1(s.homeWaitSum / s.departs.length)} s` : '—';
   $('k-cycle').textContent = s.cycleN ? `${n0(s.cycleSum / s.cycleN)} s` : '—';
+  const g = sim.signals(), c = sim.ctl;
+  $('k-stop').textContent = s.t > 1 ? `${n0(s.stopByLetT)} s` : '—';
+  sig('s-line', g.lineRunning ? 'Andando' : `Parada · ${g.lineWhy}`, g.lineRunning ? '' : 'ng');
+  sig('s-rail', g.railPower ? 'Energizado' : 'Desligado', g.railPower ? '' : 'ng');
+  sig('s-buzz', g.buzzer ? (sim.lsBox ? 'Tocando · LS' : 'Tocando · perto do fim') : 'Desligado', g.buzzer ? 'warn' : '');
+  sig('s-mode', c.emergency ? 'Emergência' : c.needRearm ? 'Aguardando rearme' : g.setup ? 'Automático · set up de um box' : 'Automático', c.needRearm || c.emergency ? 'ng' : g.setup ? 'warn' : '');
+  press('b-late', sim.boxes.some(b => b.late));
+  press('b-hold', c.lineHold);
+  press('b-fault', c.faultNext || sim.boxes.some(b => b.fault || b.state === 'swap'));
+  press('b-fire', c.fire);
+  press('b-estop', c.emergency);
+  $<HTMLButtonElement>('b-rearm').disabled = !(c.needRearm && !c.emergency && !c.fire);
   $('k-clock').textContent = `${Math.floor(s.t / 60)} min ${String(Math.floor(s.t % 60)).padStart(2, '0')} s`;
   const T = Math.max(1, s.t);
   sim.boxes.forEach((b, i) => {
@@ -196,6 +218,17 @@ function panel() {
   });
   logList.replaceChildren(...sim.log.map(l => { const li = document.createElement('li'); li.textContent = l.text; if (!l.ok) li.className = 'ng'; return li; }));
 }
+
+function sig(id: string, text: string, cls: string) { const e = $(id); e.textContent = text; e.className = cls; }
+function press(id: string, on: boolean) { $(id).setAttribute('aria-pressed', String(on)); }
+
+// ---------- events of the MDE: buttons ----------
+$('b-late').onclick = () => { sim.cableStuck(); panel(); };
+$('b-hold').onclick = () => { sim.holdLine(!sim.ctl.lineHold); panel(); };
+$('b-fault').onclick = () => { sim.trolleyFault(); panel(); };
+$('b-fire').onclick = () => { sim.fire(!sim.ctl.fire); panel(); };
+$('b-estop').onclick = () => { sim.emergency(!sim.ctl.emergency); panel(); };
+$('b-rearm').onclick = () => { sim.rearm(); panel(); };
 
 // ---------- labels and views ----------
 const Y = OVAL.railY;
