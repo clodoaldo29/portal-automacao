@@ -21,6 +21,9 @@ import { LS_RELEASE, SWAP_TIME, S_HOME, S_LS, S_WARN, X_HOME, createLetSim, mean
 const page = createPage({ stage: { shadowFrustum: { left: -11, right: 11, top: 8, bottom: -8, near: 1, far: 60 } }, font: FONT, labelScale: 0.9, labelNear: 1.4 });
 const { stage } = page;
 stage.renderer.toneMappingExposure = 0.8;
+// no shadows and nothing blinking (user preference, all simulations)
+stage.sun.castShadow = false;
+stage.renderer.shadowMap.enabled = false;
 const benchMin = page.num('bench');
 buildRoom(stage.scene, { w: 22, d: 9, x: 0, z: 0.2, band: 0xcc0000, name: 'Linha de montagem 6 · transportador aéreo do LET', font: FONT });
 const M = createMaterials();
@@ -148,16 +151,16 @@ function draw(dt: number) {
     view.root.visible = b.state !== 'off';
     if (b.state === 'off') { cell.setCable(i, null); return; }
     if (b.state === 'swap') cell.setBoxOnCart(i); else cell.setBox(i, b.s, b.lift);
-    const ready = b.state === 'home', blink = Math.sin(simTime * 4) > 0, alarm = sim.lsBox === b || b.fault;
+    const ready = b.state === 'home', alarm = sim.lsBox === b || b.fault;
     view.lampMat.emissive.setHex(alarm ? 0xef4444 : 0x22c55e);
     view.lampMat.color.setHex(alarm ? 0xef4444 : 0x22c55e);
-    view.lampMat.emissiveIntensity = alarm ? (blink ? 1.8 : 0.1) : b.state === 'process' ? 1.6 : ready ? (blink ? 1.2 : 0.1) : 0.08;
+    view.lampMat.emissiveIntensity = alarm ? 1.8 : b.state === 'process' ? 1.6 : ready ? 1.2 : 0.08;
   });
   stage.scene.updateMatrixWorld(true);
   sim.boxes.forEach((b, i) => cell.setCable(i, b.state === 'process' ? b.moto : null));
-  // tower (items 41–44): green ligado, amber manual/set up, red falha (blinking), white automático; buzzer (item 36)
+  // tower (items 41–44): green ligado, amber manual/set up, red falha (steady), white automático; buzzer (item 36)
   const g = sim.signals();
-  cell.tower.set([!sim.ctl.emergency, g.setup, g.fault && Math.sin(simTime * 8) > 0, g.auto], g.buzzer && Math.sin(simTime * 10) > 0);
+  cell.tower.set([!sim.ctl.emergency, g.setup, g.fault, g.auto], g.buzzer);
 }
 
 // ---------- panel ----------
