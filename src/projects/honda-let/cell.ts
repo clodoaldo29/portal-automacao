@@ -368,11 +368,13 @@ export function createLetCell(scene: THREE.Scene, M: Materials, font: string) {
   const POOL = 12;
   for (let i = 0; i < POOL; i++) { const m = makeMoto(M, kinds[i % kinds.length]); m.g.visible = false; motoRoot.add(m.g); motos.push(m); }
   const moto = (n: number) => motos[((n % POOL) + POOL) % POOL];
-  /** Motorcycle n (any integer) at x on the conveyor; hidden off the conveyor. */
+  /** Half length of each motorcycle with its jig along the line (x), measured once. */
+  const halfLen = motos.map(m => { const bb = new THREE.Box3().setFromObject(m.g); return Math.max(bb.max.x, -bb.min.x); });
+  /** Motorcycle n (any integer) at x on the conveyor; shown only when it is all on the conveyor. */
   function setMoto(n: number, x: number) {
-    const m = moto(n);
+    const i = ((n % POOL) + POOL) % POOL, m = motos[i];
     m.g.position.set(x, LINE.top, 0);
-    m.g.visible = x < LINE.x0 + 0.3 && x > LINE.x1 - 0.3;
+    m.g.visible = x + halfLen[i] <= LINE.x0 && x - halfLen[i] >= LINE.x1;
   }
   const hideMotos = () => motos.forEach(m => (m.g.visible = false));
   /** Scroll the slats with the line (distance travelled in metres). */
