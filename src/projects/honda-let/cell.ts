@@ -7,7 +7,8 @@ import { ribbon, wall } from '../../sim/conveyor';
 import { at, box, canvasTex, cyl, cylA, glow, mk, shadowify, std } from '../../sim/kit';
 import type { Materials } from '../../sim/materials';
 import { Track, arc, line } from '../../sim/track';
-import { COLORS, LINE, MOTOS, OVAL, R_CURVE, X_END, Z_RETURN, type MotoKind } from './config';
+import { COLORS, LINE, MOTOS, OVAL, R_CURVE, X_END, Z_RETURN } from './config';
+import { createMotoFactory, type MotoView } from './motos';
 
 /** The oval as a track: s = 0 at the start of the advance straight (x = +X_END), running toward −X. */
 export function createOval() {
@@ -116,66 +117,6 @@ function makeBox(M: Materials, n: number, font: string) {
   return { root, consoleG, setLift, lampMat, reader, cableOut };
 }
 export type BoxView = ReturnType<typeof makeBox>;
-
-/** Generic motorcycle (front toward local −X), standing on its jig. Not any real model. */
-function makeMoto(M: Materials, kind: MotoKind) {
-  const spec = MOTOS.find(m => m.id === kind)!;
-  const g = new THREE.Group();
-  const R = spec.wheel, wb = spec.wheelbase, fx = -wb / 2, rx = wb / 2;
-  const paint = std(spec.color, 0.35, 0.3), chrome = std(0xe6e9ec, 0.95, 0.15), frame = std(0x222428, 0.4, 0.5);
-  const tire = std(0x151515, 0, 0.85);
-  const wheels: THREE.Group[] = [];
-  for (const x of [fx, rx]) {
-    const w = new THREE.Group();
-    w.position.set(x, R, 0);
-    w.add(new THREE.Mesh(new THREE.TorusGeometry(R - 0.045, 0.045, 10, 28), tire));
-    w.add(cylA(R - 0.085, 0.03, M.aluDark, 'z', 20));
-    w.add(cylA(0.05, 0.1, M.alu, 'z', 12));
-    g.add(w);
-    wheels.push(w);
-  }
-  const tube = (a: THREE.Vector3, b: THREE.Vector3, r: number, mat: THREE.Material) => {
-    const d = new THREE.Vector3().subVectors(b, a), m = cyl(r, r, d.length(), mat, 10);
-    m.position.copy(a).addScaledVector(d, 0.5);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-    g.add(m);
-    return m;
-  };
-  const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
-  const head = V(fx + 0.2, 0.95 + (R - 0.3));
-  // fork, handlebar, headlight
-  for (const z of [-0.07, 0.07]) tube(V(fx, R, z), V(head.x, head.y, z), 0.022, kind === 'classic' ? chrome : M.alu);
-  tube(V(head.x + 0.04, head.y + 0.1, -0.36), V(head.x + 0.04, head.y + 0.1, 0.36), 0.013, frame);
-  for (const z of [-0.33, 0.33]) g.add(at(cylA(0.018, 0.1, M.black, 'z', 8), head.x + 0.04, head.y + 0.1, z));
-  g.add(at(kind === 'classic' ? cylA(0.08, 0.07, chrome, 'x', 18) : box(0.08, 0.12, 0.16, paint), head.x - 0.08, head.y - 0.02, 0));
-  // front fender (high on the trail bike)
-  g.add(at(box(0.36, 0.025, 0.12, paint), fx, kind === 'trail' ? head.y - 0.1 : R * 2 + 0.03, 0));
-  // frame, engine, exhaust, swing arm
-  tube(head, V(0.05, 0.42), 0.025, frame);
-  tube(V(head.x, head.y - 0.03), V(rx - 0.25, 0.78), 0.022, frame);
-  g.add(at(box(0.34, 0.28, 0.26, std(0x8d939a, 0.7, 0.35)), -0.02, 0.4, 0));
-  for (let i = 0; i < 4; i++) g.add(at(box(0.16, 0.012, 0.22, M.aluDark), -0.16, 0.5 + i * 0.03, 0));
-  tube(V(-0.12, 0.33, 0.12), V(rx + 0.08, 0.36, 0.16), 0.035, chrome);
-  for (const z of [-0.1, 0.1]) tube(V(0.1, 0.38, z), V(rx, R, z), 0.02, frame);
-  for (const z of [-0.12, 0.12]) tube(V(rx - 0.05, R + 0.02, z), V(rx - 0.2, 0.82, z), 0.02, kind === 'classic' ? chrome : std(0xc0392b, 0.3, 0.4)); // shocks
-  // tank, seat, side covers, tail and rear fender
-  const tank = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14), paint);
-  tank.scale.set(1.25, 0.65, 0.75);
-  tank.position.set(-0.16 + fx * 0.1, 0.86 + (R - 0.3), 0);
-  g.add(tank);
-  g.add(at(box(0.62, 0.07, 0.24, M.black), 0.27, 0.86 + (R - 0.3), 0));
-  g.add(at(box(0.3, 0.16, 0.25, paint), 0.22, 0.72, 0));
-  g.add(at(box(0.3, 0.06, 0.16, paint), rx - 0.12, 0.84, 0));
-  g.add(at(box(0.32, 0.025, 0.13, paint), rx + 0.02, R * 2 + 0.03, 0));
-  g.add(at(box(0.05, 0.04, 0.1, std(0xd02020, 0, 0.4, { emissive: 0x801010 })), rx + 0.18, 0.86, 0));
-  // jig on the slat conveyor (the motorcycle stands on it)
-  g.add(at(box(0.5, 0.12, 0.3, std(0x3b3f46, 0.4, 0.5)), -0.02, 0.06 + 0.0, 0));
-  shadowify(g);
-  /** Where the 12 V clamps go: the battery under the seat, on the operators' side (+Z). */
-  const battery = V(0.2, 0.68, 0.13);
-  return { g, wheels, spec, battery };
-}
-export type MotoView = ReturnType<typeof makeMoto>;
 
 /** Standing operator in a light grey uniform with a green cap (figure A); arms swing from the shoulders. */
 function makeOperator(M: Materials) {
@@ -364,9 +305,10 @@ export function createLetCell(scene: THREE.Scene, M: Materials, font: string) {
   const motoRoot = new THREE.Group();
   scene.add(motoRoot);
   const kinds = MOTOS.map(m => m.id);
-  /** Motorcycles on the line are drawn from a pool (one more than fits on the conveyor, a multiple of the 3 kinds). */
+  /** Motorcycles on the line are drawn from a pool (more than fit on the conveyor, a multiple of the 4 models). */
   const POOL = 12;
-  for (let i = 0; i < POOL; i++) { const m = makeMoto(M, kinds[i % kinds.length]); m.g.visible = false; motoRoot.add(m.g); motos.push(m); }
+  const makeMoto = createMotoFactory(font);
+  for (let i = 0; i < POOL; i++) { const m = makeMoto(kinds[i % kinds.length]); m.g.visible = false; motoRoot.add(m.g); motos.push(m); }
   const moto = (n: number) => motos[((n % POOL) + POOL) % POOL];
   /** Half length of each motorcycle with its jig along the line (x), measured once. */
   const halfLen = motos.map(m => { const bb = new THREE.Box3().setFromObject(m.g); return Math.max(bb.max.x, -bb.min.x); });

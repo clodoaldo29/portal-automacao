@@ -119,14 +119,12 @@ export function cycleOf(p: LetParams | number) {
 export const perHour = (tact: number) => 3600 / tact;
 export const perDay = (tact: number) => perHour(tact) * LINE.hoursPerDay;
 
-/**
- * Generic motorcycles (no real model is copied): the MDE lists K3H, K1S, K99, OFF160, GB350 and GB500,
- * from 150 cc street bikes to 500 cc classic ones. Sizes are estimates.
- */
+/** Motorcycles on line 6, modelled after four of the best-selling Honda models in Brazil (sizes from the catalogue). */
 export const MOTOS = [
-  { id: 'street', label: 'Street 150–160 cc', wheelbase: 1.3, wheel: 0.3, color: 0xc8202a },
-  { id: 'trail', label: 'Trail 160 cc', wheelbase: 1.36, wheel: 0.33, color: 0xe8e8e8 },
-  { id: 'classic', label: 'Clássica 350–500 cc', wheelbase: 1.44, wheel: 0.33, color: 0x1d3c63 },
+  { id: 'cg160', label: 'CG 160', wheelbase: 1.311 },
+  { id: 'bros160', label: 'NXR 160 Bros', wheelbase: 1.356 },
+  { id: 'biz125', label: 'Biz 125', wheelbase: 1.258 },
+  { id: 'pop110i', label: 'Pop 110i', wheelbase: 1.226 },
 ] as const;
 export type MotoKind = (typeof MOTOS)[number]['id'];
 
