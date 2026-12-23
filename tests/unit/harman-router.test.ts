@@ -7,16 +7,16 @@ import {
 // HARMAN Smart Router: the pure model behind the 3D page and the scenario table.
 // Scenario reference (KUKA KR 20 R3100 move times, default failures, 1 board per panel): units per hour after 10 minutes.
 // When the cell logic, the layout or the move times change on purpose, re-measure and update in the same commit.
-// Measured 23/12/2026 (pinwheel layout, worst-case machine sizes, Routers with two trays, OK and NOK boxes lengthwise
+// Measured 23/12/2026 (pinwheel layout with 300 mm conveyors, worst-case machine sizes, Routers with two trays, OK and NOK boxes lengthwise
 // side by side, KR 20 R3100 speeds from KUKA's data sheet).
 const REFERENCE: Record<string, Record<string, number>> = {
-  'WCM BOT · 1 par': { wcm: 98 },
-  'R1 · 1 par': { r1: 53 },
-  'WCM BOT · 2 pares': { wcm: 159 },
-  'R1 · 3 pares': { r1: 54 },
-  'Toyota TAS 700 · 3 pares': { toyota: 47 },
-  'LA DCM · 2 pares': { ladcm: 98 },
-  'WCM BOT + R1 + Toyota TAS 700': { wcm: 51, r1: 20, toyota: 15 },
+  'WCM BOT · 1 par': { wcm: 99 },
+  'R1 · 1 par': { r1: 55 },
+  'WCM BOT · 2 pares': { wcm: 166 },
+  'R1 · 3 pares': { r1: 56 },
+  'Toyota TAS 700 · 3 pares': { toyota: 51 },
+  'LA DCM · 2 pares': { ladcm: 99 },
+  'WCM BOT + R1 + Toyota TAS 700': { wcm: 56, r1: 20, toyota: 15 },
 };
 
 /** Plan footprint (axis-aligned: the faces are) of a part of a station: from s0 to s1 along face f, dd0 to dd1 behind it. */
@@ -53,7 +53,7 @@ describe('HARMAN Smart Router', () => {
     expect(LAYOUT.router.w).toBe(LAYOUT.router.body);
     expect(LAYOUT.router.shuttle + LAYOUT.router.depth).toBeCloseTo(2.116, 6);
     expect(LAYOUT.router.trayS).toHaveLength(2);
-    expect(FACE_LEN).toBeCloseTo(3.914, 6);
+    expect(FACE_LEN).toBeCloseTo(3.614, 6);
   });
 
   it('the pinwheel: pair 01 west, 02 north, 03 east, each in the order of its flow; nothing overlaps in plan', () => {
@@ -90,9 +90,9 @@ describe('HARMAN Smart Router', () => {
       expect(sp.dd).toBeGreaterThan((B.d - B.klt[1]) / 2 + 0.03);
       expect(sp.dd).toBeLessThan((B.d + B.klt[1]) / 2 - 0.03);
     }
-    // the OK box fills from the outer slot inward, the NOK box (head B) from the inner one outward
+    // both boxes fill from the outer slot inward, on the insert's pitch
     expect(slotPlace(1).dd).toBeLessThan(slotPlace(0).dd);
-    expect(slotPlace(1, 'nok').dd).toBeGreaterThan(slotPlace(0, 'nok').dd);
+    expect(slotPlace(1, 'nok').dd).toBeLessThan(slotPlace(0, 'nok').dd);
     // the gripper's yaw puts head A on the outer side of every face
     for (let f = 0; f < 3; f++) {
       const p = stationPoint({ pair: f, at: 'ict' });

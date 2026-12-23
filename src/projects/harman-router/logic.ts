@@ -68,12 +68,11 @@ export const DEFAULT_PARAMS: RouterParams = {
 /**
  * OK and NOK boxes (KLT 600 × 400 with the PCBA insert, as in HARMAN's photo): the box stands lengthwise (600 mm going
  * out from the side's line), the insert has two channels along it, the boards stand across them (long side along the
- * side) in the slots. The robot reaches 20 slots of each channel of the OK box (all of them) and 5 of the NOK box, in
- * the corner (it fills them with head B, from the inner one outward, so head A only passes over empty ones; the ones
- * farther out are out of reach). NOK boards are few (a couple per hour in the whole cell).
+ * side) in the slots (the same insert in both, 20 slots per channel; the robot reaches all of them). Both fill each channel from the outer slot inward, the board in the outer head: head A in the OK box;
+ * in the NOK box the board is in head B, and the gripper turns 180° there so that head B is the outer one.
  */
 export const BOX_COLS = 2, BOX_PER_COL = 20, BOX_SLOTS = BOX_COLS * BOX_PER_COL;
-export const NOK_PER_COL = 5, NOK_SLOTS = BOX_COLS * NOK_PER_COL;
+export const NOK_PER_COL = 20, NOK_SLOTS = BOX_COLS * NOK_PER_COL;
 
 // ---------- layout (shared with the 3D cell) ----------
 /**
@@ -86,8 +85,8 @@ export const NOK_PER_COL = 5, NOK_SLOTS = BOX_COLS * NOK_PER_COL;
  *
  * WORST CASE of the published sizes (what HARMAN has not confirmed yet):
  * - Magazine loader for boards up to 460 mm (ETA MLD-L / Manncorp BL-460 class): 1250 (along the flow) × 845 × 1250 mm,
- *   magazine 460 × 400 × 563 mm; SMEMA output at 950 mm onto the conveyor (1200 × 600 mm, estimated: the
- *   loader, wider than it, starts behind the ICT).
+ *   magazine 460 × 400 × 563 mm; SMEMA output at 950 mm onto the conveyor (1200 × 300 mm, estimated: only
+ *   its working part, the two rails; the loader, wider than it, starts behind the ICT).
  * - ICT Teradyne TestStation LH: 889 × 1105 mm footprint (data sheet, 43.5 × 35 in); fixture top 1.00 m (not published:
  *   the highest estimate from the photos).
  * - Router SCHUNK SAR-1300 (both generations): body 1325 wide × 1386 deep (the newer one, the deeper) + the double
@@ -103,12 +102,12 @@ export const NOK_PER_COL = 5, NOK_SLOTS = BOX_COLS * NOK_PER_COL;
 const KLT_BOX = { w: 0.45, d: 0.65, rim: 0.95, klt: [0.4, 0.6, 0.22] as const, colS: [0.13, 0.32] as const, pitch: 0.025, floorDepth: 0.05 };
 export const LAYOUT = {
   gap: 0.05,
-  feed: { w: 0.6, d: 1.2, s: 0.3, dd: 0.25, y: 0.95, rail: 0.1, loader: { w: 0.845, d: 1.25, h: 1.25 }, magazine: [0.46, 0.4, 0.563] as const },
+  feed: { w: 0.3, d: 1.2, s: 0.15, dd: 0.25, y: 0.95, rail: 0.1, loader: { w: 0.845, d: 1.25, h: 1.25 }, magazine: [0.46, 0.4, 0.563] as const },
   ict: { w: 0.889, d: 1.105, top: 0.95, s: 0.4445, dd: 0.3, jigY: 1.0 },
   router: { body: 1.325, w: 1.325, console: [0.8, 0.565] as const, shuttle: 0.73, depth: 1.386, h: 1.93, lampH: 0.35, trayS: [0.3625, 0.9625], dd: 0.35, trayW: 0.45, trayL: 0.5, trayY: 0.93, run: 0.85 },
-  /** OK box: slots from the farthest the robot reaches (dd0) inward. NOK box: from dd0 outward. */
+  /** Slots from the outer one (dd0) inward. */
   box: { ...KLT_BOX, dd0: 0.575 },
-  nok: { ...KLT_BOX, dd0: 0.135 },
+  nok: { ...KLT_BOX, dd0: 0.575 },
 } as const;
 export type At = 'feed' | 'ict' | 'router' | 'box' | 'nok';
 export const STATION_ORDER: At[] = ['feed', 'ict', 'router', 'box', 'nok'];
@@ -140,12 +139,11 @@ export const BASE_CUT = (270 * Math.PI) / 180;
 export interface Station { pair: number; at: At; k?: number }
 /** The OK and NOK boxes: the board stands upright in a slot. */
 export const isBox = (at: At) => at === 'box' || at === 'nok';
-/** Slot n of the OK box (`box`) or of the NOK box: its channel (along the side) and its depth. The OK box fills each
- *  channel from the outer slot inward (the empty head B, on the inner side, passes over slots not filled yet); the NOK
- *  box, filled by head B, from the inner one outward. */
+/** Slot n of the OK box (`box`) or of the NOK box: its channel (along the side) and its depth. Each channel fills
+ *  from the outer slot inward (the other head, on the inner side, passes over slots not filled yet). */
 export function slotPlace(n: number, at: 'box' | 'nok' = 'box') {
   const B = LAYOUT[at], per = at === 'box' ? BOX_PER_COL : NOK_PER_COL, col = Math.floor(n / per) % BOX_COLS, k = n % per;
-  return { s: STATION_START[at] + B.colS[col], dd: at === 'box' ? B.dd0 - k * B.pitch : B.dd0 + k * B.pitch };
+  return { s: STATION_START[at] + B.colS[col], dd: B.dd0 - k * B.pitch };
 }
 /**
  * Point where a board is put or taken, and the gripper's yaw there (Ry(ψ): its x along the board's long side, heads A
@@ -579,15 +577,15 @@ export const CANDIDATES = [
 ] as const;
 /**
  * Farthest point the flange reaches (horizontal distance from the robot axis; the wrist centre is right above it with
- * the tool down) and where. Head A (outer) puts the boards in the OK box; elsewhere head B (inner) also works (it puts
- * the NOK boards in their box), with the flange 0.1 m farther out.
+ * the tool down) and where. The boards go into the boxes in the outer head; elsewhere head B (inner) also works, with
+ * the flange 0.1 m farther out.
  */
 export function farthestPoint() {
   let best = { r: 0, where: '' };
   const names: Record<At, string> = { feed: 'fim da esteira', ict: 'dispositivo do ICT', router: 'bandeja da Router', box: 'caixa OK', nok: 'caixa NOK' };
   for (let pair = 0; pair < 3; pair++) for (const at of STATION_ORDER) {
     const ks = at === 'router' ? [0, 1] : at === 'box' ? Array.from({ length: BOX_SLOTS }, (_, k) => k) : at === 'nok' ? Array.from({ length: NOK_SLOTS }, (_, k) => k) : [0];
-    const n = FACES[pair].n, out = at === 'box' ? -HEAD_DZ : HEAD_DZ; // head A puts into the OK box, head B into the NOK one
+    const n = FACES[pair].n, out = isBox(at) ? -HEAD_DZ : HEAD_DZ; // the board goes into a box in the outer head
     for (const k of ks) {
       const p = stationPoint({ pair, at, k }), r = Math.hypot(p.x + n[0] * out, p.z + n[1] * out);
       if (r > best.r) best = { r, where: `${names[at]} do par 0${pair + 1}` };
