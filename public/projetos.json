@@ -189,5 +189,17 @@
     "cover": "capas/harman-wcm.png",
     "url": "projetos/harman-wcm/",
     "updatedAt": "2026-12-14"
+  },
+  {
+    "id": "honda-let",
+    "client": "Honda",
+    "name": "Honda LET – Transportador Aéreo",
+    "status": "estudo",
+    "description": "Transportador aéreo do LET na linha de montagem 6 da Moto Honda da Amazônia (MDE T-D1102-98-9999-P00Y21-EA): trilho oval de 8 m com 6 boxes motorizados, cada um com um console que desce até a motocicleta, acompanha a esteira pelo encoder durante o teste LET e volta pela reta de retorno, com folga mínima entre os boxes. Um operador conecta os cabos de 12 V, um segundo lê o QR e um terceiro desconecta no fim do curso. Simula o tact de 19 a 100 s, o número de boxes e os eventos do MDE (cabo preso no LS, esteira parada, falha do troller com troca na estação de setup, incêndio e emergência), com a torre de 4 luzes. Medidas do MDE; velocidades nas curvas e tempos do console estimados.",
+    "metrics": { "uph": "≈ 189 motos/h", "robots": "6 boxes motorizados", "models": "Motocicletas", "stations": "Oval de 8 m · 3 operadores" },
+    "metricLabels": { "uph": "Vazão (tact 19 s)", "robots": "Transportador", "models": "Produto", "stations": "Linha" },
+    "cover": "capas/honda-let.png",
+    "url": "projetos/honda-let/",
+    "updatedAt": "2026-12-23"
   }
 ]

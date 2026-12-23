@@ -30,5 +30,13 @@
     "color": "#006397",
     "logo": "clientes/harman.svg",
     "description": "Eletrônica automotiva: teste (Run-in, AFT) e fim de linha do WCM com robô, reteste e rastreabilidade por serial."
+  },
+  {
+    "id": "honda",
+    "name": "Honda",
+    "initials": "HO",
+    "color": "#cc0000",
+    "logo": "clientes/honda.svg",
+    "description": "Motocicletas: transportador aéreo que leva o teste LET até cada moto na linha de montagem."
   }
 ]

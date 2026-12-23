@@ -262,7 +262,7 @@ page.start({
 
 declare global { interface Window { __let: unknown; __letBench?: Record<string, number> } }
 window.__let = { get sim() { return sim; }, crew, cell, stage, views, panel, params, restart };
-(window as unknown as { __capa: () => void }).__capa = () => { page.labels.setVisible(false); stage.camera.position.set(6.8, 4.4, 8.4); stage.controls.target.set(0, 1.7, -0.2); stage.controls.update(); };
+(window as unknown as { __capa: () => void }).__capa = () => { page.labels.setVisible(false); stage.camera.position.set(3.6, 5.6, 9.6); stage.controls.target.set(-0.6, 1.1, -0.4); stage.controls.update(); };
 if (benchMin) {
   const t0 = performance.now();
   for (let i = 0, n = Math.round(benchMin * 60 * 30); i < n; i++) sim.step(1 / 30);
