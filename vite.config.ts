@@ -31,6 +31,7 @@ const pages = {
   'harman-runin-aft': 'projetos/harman-runin-aft/index.html',
   'harman-wcm': 'projetos/harman-wcm/index.html',
   'harman-smart-router': 'projetos/harman-smart-router/index.html',
+  'honda-let': 'projetos/honda-let/index.html',
 };
 
 export default defineConfig({

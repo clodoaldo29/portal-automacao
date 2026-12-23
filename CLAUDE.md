@@ -100,6 +100,7 @@ O Playwright usa o Chrome instalado (`channel: 'chrome'`) com SwiftShader.
 | Grupo Multilaser | Transfer Flow 3D, Intellifix AI, Smart Solder A/B, Smart Pack | validação / estudo |
 | Adata Technology | Memory Flow 3D (planta) e 7 células | estudo, uso interno |
 | Denso (DNAZ) | Grid E-parts (armazém vertical LOGIMAT) | implantação |
+| Honda | Honda LET – Transportador Aéreo (MDE T-D1102-98-9999-P00Y21-EA) | estudo (proposta) |
 
 - **Transfer Flow 3D:**
   - Base aprovada: tag `transfer-flow-base`. Mudanças partem dela, uma de cada vez.
