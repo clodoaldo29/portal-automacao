@@ -2,9 +2,9 @@
 //
 // One robot in the middle serves three pairs laid out as a pinwheel around it (HARMAN's sketch of 23/12/2026): each
 // side holds one pair in the order of its flow — magazine loader and conveyor, ICT, Router (SCHUNK SAR-1300, two
-// trays), OK box, NOK chute — and the operator works behind the machines, out of the robot's reach. Flow of each board:
-// end of the conveyor → ICT (retest by re-seating the board, as many times as allowed) → OK: Router → OK box; NOK: the
-// chute, which takes it to the NOK box behind. Boards without an ICT step (LA DCM; Main and Connector of the Toyota TAS
+// trays), NOK box, OK box — and the operator works behind the machines, out of the robot's reach. Flow of each board:
+// end of the conveyor → ICT (retest by re-seating the board, as many times as allowed) → OK: Router → OK box; NOK: NOK
+// box. Boards without an ICT step (LA DCM; Main and Connector of the Toyota TAS
 // 700) go from the conveyor straight to the Router. The Router cuts on one tray while the robot unloads and loads the
 // other.
 //
@@ -65,16 +65,22 @@ export const DEFAULT_PARAMS: RouterParams = {
   pairs: ['wcm', 'toyota', 'r1'], firstFail: 0.05, realShare: 0.3, retests: 1,
   cut: { wcm: 1, r1: 1, toyota: 1, ladcm: 1 }, perTrip: 1,
 };
-/** Output box (KLT 600 × 400 with the PCBA insert): two columns side by side along the face, 12 slots each across the
- *  box's depth; the boards stand in them with the long side along the face. */
-export const BOX_COLS = 2, BOX_PER_COL = 12, BOX_SLOTS = BOX_COLS * BOX_PER_COL;
+/**
+ * OK and NOK boxes (KLT 600 × 400 with the PCBA insert, as in HARMAN's photo): the box stands lengthwise (600 mm going
+ * out from the side's line), the insert has two channels along it, the boards stand across them (long side along the
+ * side) in the slots. The robot reaches 13 slots of each channel of the OK box (in the corner: the ones at the far end
+ * are out of reach) and 11 of the NOK box (it fills them with head B, from the inner one outward, so head A only passes
+ * over empty ones).
+ */
+export const BOX_COLS = 2, BOX_PER_COL = 13, BOX_SLOTS = BOX_COLS * BOX_PER_COL;
+export const NOK_PER_COL = 11, NOK_SLOTS = BOX_COLS * NOK_PER_COL;
 
 // ---------- layout (shared with the 3D cell) ----------
 /**
  * Pinwheel (HARMAN's sketch): one pair on each of three sides of a square around the robot, each side starting where
  * the previous one ends. Pair 01 on the west side (its flow runs north), pair 02 on the north side (runs east), pair 03
  * on the east side (runs south); the south side is open, closed by the cage door. Along each side, in the order of the
- * flow: conveyor (fed by the magazine loader behind it), ICT, Router, OK box, NOK chute. The operator works behind the
+ * flow: conveyor (fed by the magazine loader behind it), ICT, Router, NOK box, OK box. The operator works behind the
  * machines: feeds the loader, uses the Router's console (behind the machine) and swaps the boxes. Robot axis at the
  * origin (x east, z south).
  *
@@ -88,22 +94,24 @@ export const BOX_COLS = 2, BOX_PER_COL = 12, BOX_SLOTS = BOX_COLS * BOX_PER_COL;
  *   shuttle 730 mm in front (the older one, the longer); 1930 high + 350 stack light; trays at 930 mm (the newer one).
  *   Two trays side by side: one cuts while the other is unloaded and loaded. The console (565 mm, the older one's) stands
  *   behind the machine, on the operator's side.
- * - OK and NOK boxes: KLT 600 × 400 × 220 mm (the same size), the OK one on a stand (rim at 950 mm, boards standing in
- *   the insert's slots), the NOK one behind, at the foot of the chute.
+ * - NOK and OK boxes, side by side: KLT 600 × 400 × 220 mm lengthwise on stands (rim at 950 mm), the PCBA insert with
+ *   two channels; the operator takes them out from behind, through a light curtain (KUKA SafeOperation keeps the robot
+ *   out of the boxes' zone while it is interrupted).
  * Each station is described along its side: `w` along it, `d` from the side's line outward, `s`/`dd` of the point the
  * robot works at.
  */
+const KLT_BOX = { w: 0.45, d: 0.65, rim: 0.95, klt: [0.4, 0.6, 0.22] as const, colS: [0.13, 0.32] as const, pitch: 0.025, floorDepth: 0.05 };
 export const LAYOUT = {
   gap: 0.05,
   feed: { w: 0.6, d: 1.2, s: 0.3, dd: 0.25, y: 0.95, rail: 0.1, loader: { w: 0.845, d: 1.25, h: 1.25 }, magazine: [0.46, 0.4, 0.563] as const },
   ict: { w: 0.889, d: 1.105, top: 0.95, s: 0.4445, dd: 0.3, jigY: 1.0 },
   router: { body: 1.325, w: 1.325, console: [0.8, 0.565] as const, shuttle: 0.73, depth: 1.386, h: 1.93, lampH: 0.35, trayS: [0.3625, 0.9625], dd: 0.35, trayW: 0.45, trayL: 0.5, trayY: 0.93, run: 0.85 },
-  box: { w: 0.65, d: 0.45, rim: 0.95, klt: [0.6, 0.4, 0.22] as const, colS: [0.175, 0.475], dd0: 0.39, pitch: 0.03, floorDepth: 0.05 },
-  /** NOK chute: its mouth at the side's line, 250 mm wide; it runs outward and down to the NOK box (KLT, rim 700 mm). */
-  nok: { w: 0.25, d: 0.65, s: 0.125, dd: 0.15, top: 1.0, low: 0.76, bin: { dd: 0.62, rim: 0.7 } },
+  /** OK box: slots from the farthest the robot reaches (dd0) inward. NOK box: from dd0 outward. */
+  box: { ...KLT_BOX, dd0: 0.45 },
+  nok: { ...KLT_BOX, dd0: 0.135 },
 } as const;
 export type At = 'feed' | 'ict' | 'router' | 'box' | 'nok';
-export const STATION_ORDER: At[] = ['feed', 'ict', 'router', 'box', 'nok'];
+export const STATION_ORDER: At[] = ['feed', 'ict', 'router', 'nok', 'box'];
 /** Where each station starts along its side (m from the side's first end). */
 export const STATION_START: Record<At, number> = (() => {
   const out = {} as Record<At, number>;
@@ -111,7 +119,7 @@ export const STATION_START: Record<At, number> = (() => {
   for (const at of STATION_ORDER) { out[at] = s; s += LAYOUT[at].w + LAYOUT.gap; }
   return out;
 })();
-export const FACE_LEN = STATION_START.nok + LAYOUT.nok.w;
+export const FACE_LEN = STATION_START.box + LAYOUT.box.w;
 /** Distance from the robot axis to each side's line (the square's half side; a gap at each corner). */
 export const HALF = (FACE_LEN + LAYOUT.gap) / 2;
 /** Sides of the pinwheel: the first end of the side's line (o), the flow direction along it (t) and the outward normal (n). */
@@ -130,11 +138,14 @@ export function facePoint(f: number, s: number, dd: number, y: number) {
 export const BASE_CUT = (270 * Math.PI) / 180;
 /** Station of a pair; `k`: the Router tray (0, 1) or the box slot. */
 export interface Station { pair: number; at: At; k?: number }
-/** Slot n of an output box: its column (along the face) and its depth; each column fills from the outer slot inward,
- *  so the empty head B (inner side) only passes over slots not filled yet. */
-export function slotPlace(n: number) {
-  const B = LAYOUT.box, col = Math.floor(n / BOX_PER_COL) % BOX_COLS, k = n % BOX_PER_COL;
-  return { s: STATION_START.box + B.colS[col], dd: B.dd0 - k * B.pitch };
+/** The OK and NOK boxes: the board stands upright in a slot. */
+export const isBox = (at: At) => at === 'box' || at === 'nok';
+/** Slot n of the OK box (`box`) or of the NOK box: its channel (along the side) and its depth. The OK box fills each
+ *  channel from the outer slot inward (the empty head B, on the inner side, passes over slots not filled yet); the NOK
+ *  box, filled by head B, from the inner one outward. */
+export function slotPlace(n: number, at: 'box' | 'nok' = 'box') {
+  const B = LAYOUT[at], per = at === 'box' ? BOX_PER_COL : NOK_PER_COL, col = Math.floor(n / per) % BOX_COLS, k = n % per;
+  return { s: STATION_START[at] + B.colS[col], dd: at === 'box' ? B.dd0 - k * B.pitch : B.dd0 + k * B.pitch };
 }
 /**
  * Point where a board is put or taken, and the gripper's yaw there (Ry(ψ): its x along the board's long side, heads A
@@ -144,14 +155,13 @@ export function slotPlace(n: number) {
 export function stationPoint(s: Station) {
   const L = LAYOUT, F = FACES[s.pair], at = s.at, s0 = STATION_START[at];
   const flat = Math.atan2(F.n[0], F.n[1]);
-  if (at === 'box') {
-    const sp = slotPlace(s.k ?? 0);
-    return { ...facePoint(s.pair, sp.s, sp.dd, L.box.rim - L.box.floorDepth), psi: flat };
+  if (at === 'box' || at === 'nok') {
+    const sp = slotPlace(s.k ?? 0, at);
+    return { ...facePoint(s.pair, sp.s, sp.dd, L[at].rim - L[at].floorDepth), psi: flat };
   }
   if (at === 'router') return { ...facePoint(s.pair, s0 + L.router.trayS[s.k ?? 0], L.router.dd, L.router.trayY + 0.018), psi: flat };
   if (at === 'ict') return { ...facePoint(s.pair, s0 + L.ict.s, L.ict.dd, L.ict.jigY), psi: flat };
-  if (at === 'feed') return { ...facePoint(s.pair, s0 + L.feed.s, L.feed.dd, L.feed.y), psi: flat };
-  return { ...facePoint(s.pair, s0 + L.nok.s, L.nok.dd, L.nok.top), psi: flat };
+  return { ...facePoint(s.pair, s0 + L.feed.s, L.feed.dd, L.feed.y), psi: flat };
 }
 /** World point (robot axis at the origin) at angle φ (deg, from the east toward the north), distance r, height y. */
 export const polar = (deg: number, r: number, y: number) => { const a = (deg * Math.PI) / 180; return { x: r * Math.cos(a), y, z: -r * Math.sin(a) }; };
@@ -182,14 +192,14 @@ export interface PairState {
   /** Next board type the Router expects (index in the product's sequence), and ICT boards fed so far. */
   rptr: number; iptr: number;
   boards: number; nok: number; firstTests: number; firstFails: number; retests: number; recovered: number;
-  /** Boards in the current output box, boxes filled. */
-  boxFill: number; boxes: number;
+  /** Boards in the current OK box, OK boxes filled; the same for the NOK box. */
+  boxFill: number; boxes: number; nokFill: number; nokBoxes: number;
 }
 export interface Op {
   st: Station;
   /** pick / place: tool down, the board flat; boxPut: tool down, the board turned upright (the head's swivel) into its
-   *  slot; drop into the NOK chute; wait: stay over the station (head ready) until `until` holds. */
-  kind: 'pick' | 'place' | 'boxPut' | 'drop' | 'wait';
+   *  slot (OK and NOK boxes); wait: stay over the station (head ready) until `until` holds. */
+  kind: 'pick' | 'place' | 'boxPut' | 'wait';
   head: Head;
   /** Applied when the gripper closes or opens. */
   eff: () => void;
@@ -218,9 +228,9 @@ export function createCore(params: RouterParams, seed = 11) {
   let t = 0, nextId = 0;
   const pairs: PairState[] = params.pairs.map((r, i) => ({
     i, product: r === 'off' ? null : PRODUCTS[r], ict: machine(), router: { trays: [tray(), tray()], runT: 0, waitT: 0, idleSince: 0 }, rptr: 0, iptr: 0,
-    boards: 0, nok: 0, firstTests: 0, firstFails: 0, retests: 0, recovered: 0, boxFill: 0, boxes: 0,
+    boards: 0, nok: 0, firstTests: 0, firstFails: 0, retests: 0, recovered: 0, boxFill: 0, boxes: 0, nokFill: 0, nokBoxes: 0,
   }));
-  /** Boards in the cell (from the conveyor pick until the box is swapped or the NOK chute takes them). */
+  /** Boards in the cell (from the conveyor pick until the operator swaps their box). */
   const units: Unit[] = [];
   const held: Record<Head, { u: Unit; idx: number[] } | null> = { A: null, B: null };
   const trace: TraceRow[] = [];
@@ -288,18 +298,21 @@ export function createCore(params: RouterParams, seed = 11) {
     });
     return o;
   };
-  const nokDrop = (p: PairState, h: Head) => op({ pair: p.i, at: 'nok' }, 'drop', h, () => {
+  /** Into the next free slot of the NOK box. */
+  const nokPut = (p: PairState, h: Head) => op({ pair: p.i, at: 'nok', k: p.nokFill % NOK_SLOTS }, 'boxPut', h, () => {
     const { u, idx } = release(h);
-    idx.forEach(i => { u.loc[i] = 'nok'; });
+    if (p.nokFill >= NOK_SLOTS) { p.nokBoxes++; p.nokFill = 0; } // full: the operator swaps it
+    const slot = p.nokFill++;
+    idx.forEach(i => { u.loc[i] = 'nok'; u.slot[i] = slot; u.box[i] = p.nokBoxes; });
     p.nok += u.n;
     finish(u, 'NOK');
     prune();
   });
-  /** Boards that left the cell: down the NOK chute, or in a box the operator already swapped. */
+  /** Boards that left the cell: in a box (OK or NOK) the operator already swapped. */
   function prune() {
     for (let k = units.length - 1; k >= 0; k--) {
       const u = units[k], p = pairs[u.pair];
-      if (u.loc.every((l, i) => l === 'nok' || (l === 'box' && u.box[i] < p.boxes))) units.splice(k, 1);
+      if (u.loc.every((l, i) => (l === 'nok' && u.box[i] < p.nokBoxes) || (l === 'box' && u.box[i] < p.boxes))) units.splice(k, 1);
     }
   }
   const waitAt = (st: Station, head: Head, until: () => boolean): Op => ({ st, kind: 'wait', head, until, eff: () => {} });
@@ -354,7 +367,7 @@ export function createCore(params: RouterParams, seed = 11) {
       yield ictTake(p, 'B');
       if (u.tests <= params.retests) { yield reseatPut(p, 'B'); continue; }
       yield ictPut(p, 'A');
-      yield nokDrop(p, 'B');
+      yield nokPut(p, 'B');
       return;
     }
     yield ictTake(p, 'B');
@@ -370,7 +383,7 @@ export function createCore(params: RouterParams, seed = 11) {
   function* fail(p: PairState): Job {
     const u = p.ict.unit!;
     if (u.tests <= params.retests) { yield ictTake(p, 'A'); yield reseatPut(p, 'A'); return; }
-    yield pickFeed(p, 'A', 'ict'); yield ictTake(p, 'B'); yield ictPut(p, 'A'); yield nokDrop(p, 'B');
+    yield pickFeed(p, 'A', 'ict'); yield ictTake(p, 'B'); yield ictPut(p, 'A'); yield nokPut(p, 'B');
   }
 
   /** Seconds left of a machine's cycle (0 when it waits). */
@@ -466,7 +479,7 @@ export const GRIP_D = 0.2, ABOVE = 0.12, HEAD_DZ = 0.1, UPRIGHT_TOP = 0.18;
 /** Pose [φ, r, height above the shoulder] of the flange over a station, ready to come down. */
 export function abovePose(s: Station, m: Motion) {
   const p = stationPoint(s), w = 0.13;
-  const y = s.at === 'box' ? p.y + w + UPRIGHT_TOP + ABOVE : p.y + GRIP_D + ABOVE;
+  const y = isBox(s.at) ? p.y + w + UPRIGHT_TOP + ABOVE : p.y + GRIP_D + ABOVE;
   return [Math.atan2(-p.z, p.x), Math.hypot(p.x, p.z), y - m.shoulder];
 }
 /** Base angle kept inside one turn that never crosses BASE_CUT. */
@@ -482,7 +495,6 @@ export function travelTime(a: number[] | null, b: number[], m: Motion, same = fa
 /** Come down, close or open the fingers, go up (the 3D page's steps). */
 export function actionTime(kind: Op['kind'], m: Motion) {
   const shift = m.move * 0.3; // the other head over the same point
-  if (kind === 'drop') return m.move * 0.6 + 0.25;
   return m.move * (0.45 + 0.4) + 0.25 + shift;
 }
 
@@ -567,15 +579,15 @@ export const CANDIDATES = [
 ] as const;
 /**
  * Farthest point the flange reaches (horizontal distance from the robot axis; the wrist centre is right above it with
- * the tool down) and where. Head A (outer) puts the boards in the box; elsewhere head B (inner) also works, with the
- * flange 0.1 m farther out.
+ * the tool down) and where. Head A (outer) puts the boards in the OK box; elsewhere head B (inner) also works (it puts
+ * the NOK boards in their box), with the flange 0.1 m farther out.
  */
 export function farthestPoint() {
   let best = { r: 0, where: '' };
-  const names: Record<At, string> = { feed: 'fim da esteira', ict: 'dispositivo do ICT', router: 'bandeja da Router', box: 'caixa OK', nok: 'rampa NOK' };
+  const names: Record<At, string> = { feed: 'fim da esteira', ict: 'dispositivo do ICT', router: 'bandeja da Router', box: 'caixa OK', nok: 'caixa NOK' };
   for (let pair = 0; pair < 3; pair++) for (const at of STATION_ORDER) {
-    const ks = at === 'router' ? [0, 1] : at === 'box' ? Array.from({ length: BOX_SLOTS }, (_, k) => k) : [0];
-    const n = FACES[pair].n, out = at === 'box' ? -HEAD_DZ : HEAD_DZ;
+    const ks = at === 'router' ? [0, 1] : at === 'box' ? Array.from({ length: BOX_SLOTS }, (_, k) => k) : at === 'nok' ? Array.from({ length: NOK_SLOTS }, (_, k) => k) : [0];
+    const n = FACES[pair].n, out = at === 'box' ? -HEAD_DZ : HEAD_DZ; // head A puts into the OK box, head B into the NOK one
     for (const k of ks) {
       const p = stationPoint({ pair, at, k }), r = Math.hypot(p.x + n[0] * out, p.z + n[1] * out);
       if (r > best.r) best = { r, where: `${names[at]} do par 0${pair + 1}` };

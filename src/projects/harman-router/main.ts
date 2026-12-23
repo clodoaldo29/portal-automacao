@@ -142,7 +142,7 @@ function scenarios() {
     tr.insertCell().textContent = `${vd.margin >= 0 ? '+' : ''}${num(vd.margin, 2)} m`;
     const s = tr.insertCell(); s.textContent = vd.ok; s.className = vd.ok === 'atende' ? 'met' : vd.ok === 'no limite' ? 'short' : 'no';
   }
-  $('reach-note').textContent = `Layout em cata-vento no pior caso das medidas publicadas: cada lado tem ${num(FACE_LEN, 2)} m (esteira, ICT, Router, caixa OK e rampa NOK), a ${num(HALF, 2)} m do eixo do robô; o loader e o console da Router ficam atrás, no corredor do operador. Ponto mais distante do flange: ${num(need.r, 2)} m do eixo do robô (${need.where}). Alcance do catálogo (KUKA até o centro do punho, UR até o flange), na altura do ombro; folga de 0,15 m para as alturas de trabalho. Com um robô para os três pares, só o KR 20 R3100 atende; ele roda a cena 3D, que confirma cada ponto e a folga de colisão. Um robô menor por par alcançaria cada par sozinho (estudo à parte).`;
+  $('reach-note').textContent = `Layout em cata-vento no pior caso das medidas publicadas: cada lado tem ${num(FACE_LEN, 2)} m (esteira, ICT, Router, caixas NOK e OK na vertical), a ${num(HALF, 2)} m do eixo do robô; o loader e o console da Router ficam atrás, no corredor do operador. Ponto mais distante do flange: ${num(need.r, 2)} m do eixo do robô (${need.where}). Alcance do catálogo (KUKA até o centro do punho, UR até o flange), na altura do ombro; folga de 0,15 m para as alturas de trabalho. Com um robô para os três pares, só o KR 20 R3100 atende; ele roda a cena 3D, que confirma cada ponto e a folga de colisão. Um robô menor por par alcançaria cada par sozinho (estudo à parte).`;
 }
 scenarios();
 
@@ -154,8 +154,8 @@ const LABELS: LabelDef[] = [
     { lines: [`Esteira 0${i + 1}`], ...facePoint(i, STATION_START.feed + L.feed.s, 0.5, 1.2) },
     { lines: [`ICT 0${i + 1} · Teradyne`], ...facePoint(i, STATION_START.ict + L.ict.s, 0.6, 1.75) },
     { lines: [`Router 0${i + 1} · SCHUNK ${i === 1 ? 'nova' : 'antiga'}`, 'duas bandejas'], ...facePoint(i, STATION_START.router + L.router.body / 2, 1.4, 2.35) },
-    { lines: [`OK 0${i + 1}`], ...facePoint(i, STATION_START.box + L.box.w / 2, 0.2, 1.3) },
-    { lines: [`NOK 0${i + 1}`, 'rampa'], ...facePoint(i, STATION_START.nok + L.nok.s, L.nok.bin.dd + 0.2, 1.1) },
+    { lines: [`NOK 0${i + 1}`], ...facePoint(i, STATION_START.nok + L.nok.w / 2, 0.3, 1.3) },
+    { lines: [`OK 0${i + 1}`], ...facePoint(i, STATION_START.box + L.box.w / 2, 0.3, 1.3) },
   ]),
   { lines: [`${cell.robot.label} · garra dupla`], x: 0, y: 2.6, z: 0 },
   { lines: ['Porta da gaiola'], x: 0, y: 2.3, z: CAGE.south },
