@@ -1,0 +1,11 @@
+/* Honda LET page styles. Kept in a linked file (after sim.css) rather than an inline <style>: the build moves the shared CSS after inline styles. */
+/* title and every button on one line of the header */
+.dock button { padding: 8px 6px; font-size: 13.5px; }
+.dock { gap: 4px; }
+.dock .group { padding: 3px 2px; }
+.plaque h1 { font-size: 21px; }
+@media (max-width: 1500px) { .plaque p { display: none; } }
+table.cmp td:nth-child(n+2), table.cmp th:nth-child(n+2) { text-align: right; white-space: nowrap; }
+table.cmp tr.hl td { color: #f0c060; font-weight: 700; }
+table.tact td, table.tact th { text-align: right; }
+table.tact td:first-child, table.tact th:first-child { text-align: left; }
