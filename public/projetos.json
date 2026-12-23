@@ -191,6 +191,18 @@
     "updatedAt": "2026-12-14"
   },
   {
+    "id": "harman-smart-router",
+    "client": "Harman",
+    "name": "Harman Smart Router",
+    "status": "estudo",
+    "description": "Célula robotizada de ICT e Router: três pares em volta de um KUKA KR 20 R3100, cada um com loader de magazine e esteira, ICT Teradyne, Router SCHUNK SAR-1300 de duas bandejas e caixas OK e NOK lado a lado. O robô testa, corta e encaixa cada placa em pé na caixa; o operador trabalha por trás das máquinas, fora do alcance, e troca as caixas pela cortina de luz (KUKA SafeOperation), que bloqueia aquela zona para o robô. Gaiola NR-12, telas ao vivo do teste e do corte, monitor do ICT giratório para a manutenção e tabela de cenários com 1, 2 e 3 produtos. Medidas no pior caso publicado; taxas de falha e magazine estimados.",
+    "metrics": { "uph": "≈ 179 placas/h", "robots": "1× KUKA KR 20 R3100", "models": "WCM BOT, R1, Toyota TAS 700, LA DCM", "stations": "3 pares ICT + Router" },
+    "metricLabels": { "uph": "Vazão (3 pares)", "robots": "Robô", "models": "Produtos", "stations": "Máquinas" },
+    "cover": "capas/harman-smart-router.png",
+    "url": "projetos/harman-smart-router/",
+    "updatedAt": "2026-12-23"
+  },
+  {
     "id": "honda-let",
     "client": "Honda",
     "name": "Honda LET – Transportador Aéreo",
