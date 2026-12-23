@@ -189,7 +189,7 @@ page.start({
 declare global {
   interface Window {
     __router: unknown;
-    __routerBench?: { minutes: number; boards: number[]; units: number[]; nok: number; robotUse: number; maxIkErr: number; minClear: number; minClearAt: string; qMin: number[]; qMax: number[]; ms: number };
+    __routerBench?: { minutes: number; boards: number[]; units: number[]; nok: number; robotUse: number; maxIkErr: number; minClear: number; minClearAt: string; accesses: number; zoneBreach: number; qMin: number[]; qMax: number[]; ms: number };
   }
 }
 window.__router = { cell, stage, panel, setIkIters };
@@ -204,7 +204,7 @@ if (benchMin) {
     units: core.pairs.map((p, i) => (p.product ? Math.round(((p.boards - s.mark.boards[i]) / p.product.boards.length) * 10) / 10 : 0)),
     nok: core.pairs.reduce((a, p, i) => a + p.nok - s.mark.nok[i], 0),
     robotUse: Math.round((s.robotT / s.t) * 100) / 100,
-    maxIkErr: Math.round(s.maxIkErr * 1e4) / 1e4, minClear: Math.round(s.minClear * 1000) / 1000, minClearAt: s.minClearAt,
+    maxIkErr: Math.round(s.maxIkErr * 1e4) / 1e4, minClear: Math.round(s.minClear * 1000) / 1000, minClearAt: s.minClearAt, accesses: s.accesses, zoneBreach: s.zoneBreach,
     qMin: s.qMin.map(Math.round), qMax: s.qMax.map(Math.round), ms: Math.round(performance.now() - t0),
   };
 } else {

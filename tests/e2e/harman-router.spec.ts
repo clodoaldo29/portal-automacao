@@ -21,7 +21,7 @@ type Cell = {
   stats: { t: number; robotT: number; maxIkErr: number; minClear: number; minClearAt: string };
 };
 type Win = { __router: { cell: Cell; panel: () => void } };
-type Bench = { minutes: number; boards: number[]; units: number[]; nok: number; robotUse: number; maxIkErr: number; minClear: number; minClearAt: string; qMin: number[]; qMax: number[]; ms: number };
+type Bench = { minutes: number; boards: number[]; units: number[]; nok: number; robotUse: number; maxIkErr: number; minClear: number; minClearAt: string; accesses: number; zoneBreach: number; qMin: number[]; qMax: number[]; ms: number };
 
 /** Runs `seconds` with the given parameters and returns the joint ranges and the statistics. */
 const runWith = (page: Page, p: Record<string, unknown>, seconds: number) =>
@@ -60,10 +60,13 @@ test.describe('HARMAN Smart Router', () => {
   test('throughput matches the reference; the robot reaches every point and touches nothing', async ({ page }) => {
     await page.goto(`/projetos/harman-smart-router/?bench=${REFERENCE.minutes}`);
     const r = (await page.waitForFunction(() => (window as unknown as { __routerBench?: Bench }).__routerBench, null, { timeout: 180_000 }).then(h => h.jsonValue())) as Bench;
-    console.log(`router: placas ${r.boards.join('/')}, unidades ${r.units.join('/')}, ${r.nok} NOK, robô ${r.robotUse}, IK ${r.maxIkErr} m, folga mínima ${r.minClear} m (${r.minClearAt}), juntas ${r.qMin.map((l, j) => `A${j + 1} ${l}…${r.qMax[j]}°`).join(', ')} (${r.ms} ms)`);
+    console.log(`router: placas ${r.boards.join('/')}, unidades ${r.units.join('/')}, ${r.nok} NOK, robô ${r.robotUse}, IK ${r.maxIkErr} m, folga mínima ${r.minClear} m (${r.minClearAt}), ${r.accesses} acessos às caixas (${r.zoneBreach} com o robô na zona), juntas ${r.qMin.map((l, j) => `A${j + 1} ${l}…${r.qMax[j]}°`).join(', ')} (${r.ms} ms)`);
     expect({ minutes: r.minutes, boards: r.boards, nok: r.nok }).toEqual(REFERENCE);
     expect(r.maxIkErr).toBeLessThan(0.01);
     expect(r.minClear, `o robô encostou em: ${r.minClearAt}`).toBeGreaterThan(0);
+    // the operator swapped boxes through the curtain, and the robot never was in that zone meanwhile
+    expect(r.accesses).toBeGreaterThan(0);
+    expect(r.zoneBreach).toBe(0);
   });
 
   // many failures (NOK box, re-seats), cut panels carried one and two at a time: every path of the gripper

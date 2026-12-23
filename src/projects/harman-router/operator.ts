@@ -1,6 +1,8 @@
-// The operator, outside the cage: walks the aisle around the pinwheel (a closed path clear of every machine), refills
-// each loader's magazine at its outer end and swaps the OK and NOK boxes from behind, through the light curtain. Only
-// the picture: the cell's logic and its throughput do not wait for the operator.
+// The operator, outside the cage: comes in by the south door only when there is something to do, walks the aisle
+// around the pinwheel (a closed path clear of every machine), refills each loader's magazine at its outer end and swaps
+// the full OK and NOK boxes from behind, through the light curtain, then leaves. At the boxes they wait until the robot
+// is out of that zone; while they reach in, the curtain is interrupted and the robot keeps out of it (KUKA
+// SafeOperation). The cell decides that through the hooks.
 import * as THREE from 'three';
 import { at, box, cyl, std } from '../../sim/kit';
 
@@ -40,7 +42,17 @@ const HIP = 0.9, ARM = 0.62;
 export function ringSpots(): Spot[] { return RING.map((p, i) => ({ p, face: FACE[i] ?? { x: 0, z: 1 } })); }
 export const OPERATOR_RING = RING;
 
-export function createOperator(scene: THREE.Scene) {
+export interface OperatorHooks {
+  /** May the operator reach into the boxes of this pair now (the robot is out of that zone)? */
+  canEnter(t: OperatorTask): boolean;
+  /** The curtain is interrupted (they reach in) / clear again (they are out). */
+  enter(t: OperatorTask): void;
+  leave(t: OperatorTask): void;
+  /** The full box is out of its stand. */
+  swap(t: OperatorTask): void;
+}
+
+export function createOperator(scene: THREE.Scene, hooks: OperatorHooks) {
   // arc length along the loop at each corner
   const cum = [0];
   for (let i = 0; i < RING.length; i++) { const a = RING[i], b = RING[(i + 1) % RING.length]; cum.push(cum[i] + Math.hypot(b.x - a.x, b.z - a.z)); }
@@ -92,7 +104,8 @@ export function createOperator(scene: THREE.Scene) {
 
   let u = cum[HOME], phase = 0, yaw = Math.PI;
   const queue: OperatorTask[] = [];
-  let task: OperatorTask | null = null, taskT = 0;
+  let task: OperatorTask | null = null, taskT = 0, inside = false, swapped = false;
+  g.visible = false;
   const spotOf = (t: OperatorTask) => SPOT_AT[t.pair][t.kind];
   /** Signed shortest arc from u to the spot (the loop can be walked both ways). */
   const arcTo = (i: number) => { let d = cum[i] - (((u % total) + total) % total); if (d > total / 2) d -= total; if (d < -total / 2) d += total; return d; };
@@ -104,7 +117,8 @@ export function createOperator(scene: THREE.Scene) {
   }
 
   function update(dt: number) {
-    if (!task && queue.length) { task = queue.shift()!; taskT = 0; }
+    if (!task && queue.length) { task = queue.shift()!; taskT = 0; inside = swapped = false; g.visible = true; }
+    if (!task && !g.visible) return;
     const target = task ? spotOf(task) : HOME;
     const d = arcTo(target);
     let walking = false;
@@ -117,6 +131,7 @@ export function createOperator(scene: THREE.Scene) {
       phase += stepLen * 5;
     } else {
       u = cum[target];
+      if (!task) { g.visible = false; return; } // back at the door: out of the scene
       const f = FACE[target];
       yaw = turnTo(yaw, Math.atan2(f.x, f.z), dt * 5);
     }
@@ -131,7 +146,13 @@ export function createOperator(scene: THREE.Scene) {
       if (task && task.kind === 'mag') { for (const a of arms) a.rotation.x = -0.9; }
       return;
     }
-    // at the spot: reach in with what is carried, let it go, bring back the full one (boxes) or nothing (magazine)
+    // at the spot: reach in with what is carried, let it go, bring back the full one (boxes) or nothing (magazine);
+    // at the boxes, first wait for the robot to be out of that zone
+    if (task.kind !== 'mag' && !inside) {
+      pose(0, null);
+      if (!hooks.canEnter(task)) return;
+      inside = true; hooks.enter(task);
+    }
     taskT += dt;
     const t = taskT, isMag = task.kind === 'mag';
     const ramp = (a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a)));
@@ -143,6 +164,7 @@ export function createOperator(scene: THREE.Scene) {
       // full box out (reach in empty-handed, take it, back), turn away to set it down and take an empty one, turn
       // back, the empty box in
       const t1 = 2 * REACH + HOLD, t2 = t1 + TURN, t3 = t2 + TURN;
+      if (t >= REACH && !swapped) { swapped = true; hooks.swap(task); }
       if (t < t1) pose(t < REACH + HOLD ? ramp(0, REACH) : 1 - ramp(REACH + HOLD, t1), t < REACH ? null : 'klt');
       else if (t < t3) pose(0, 'klt');
       else { const r = t < t3 + REACH + HOLD ? ramp(t3, t3 + REACH) : 1 - ramp(t3 + REACH + HOLD, t3 + 2 * REACH + HOLD); pose(r, t < t3 + REACH + HOLD ? 'klt' : null); }
@@ -150,7 +172,7 @@ export function createOperator(scene: THREE.Scene) {
       const out = Math.atan2(f.x, f.z);
       yaw = t >= t1 && t < t2 ? out + Math.PI * ramp(t1, t2) : t >= t2 && t < t3 ? out + Math.PI * (1 - ramp(t2, t3)) : out;
       g.rotation.y = yaw;
-      if (t >= t3 + 2 * REACH + HOLD) { task = null; pose(0, null); }
+      if (t >= t3 + 2 * REACH + HOLD) { hooks.leave(task); inside = false; task = null; pose(0, null); }
     }
   }
 
@@ -159,7 +181,9 @@ export function createOperator(scene: THREE.Scene) {
     update,
     /** Ask for a task (several wait in line, each once). */
     request(t: OperatorTask) { if (!queue.some(q => q.kind === t.kind && q.pair === t.pair) && !(task && task.kind === t.kind && task.pair === t.pair)) queue.push(t); },
-    reset() { queue.length = 0; task = null; u = cum[HOME]; yaw = Math.PI; pose(0, null); },
+    reset() { if (task && inside) hooks.leave(task); queue.length = 0; task = null; inside = swapped = false; u = cum[HOME]; yaw = Math.PI; pose(0, null); g.visible = false; },
+    /** In the scene (on the way, at work or going back to the door). */
+    get visible() { return g.visible; },
     get busy() { return task !== null || queue.length > 0; },
   };
 }

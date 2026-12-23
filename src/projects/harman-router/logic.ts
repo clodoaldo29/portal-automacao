@@ -448,6 +448,12 @@ export function createCore(params: RouterParams, seed = 11) {
 
   return {
     params, pairs, units, held, trace, nextJob, step,
+    /** The operator swapped the full OK box (`box`) or NOK box of pair i for an empty one: its boards leave the cell. */
+    swap(i: number, at: 'box' | 'nok') {
+      const p = pairs[i];
+      if (at === 'box') { p.boxes++; p.boxFill = 0; } else { p.nokBoxes++; p.nokFill = 0; }
+      prune();
+    },
     get t() { return t; },
     /** Units of each pair's product per hour (boards out / boards per unit), from `from` (s) on. */
     unitsPerHour(p: PairState, boards: number, seconds: number) { return p.product && seconds > 0 ? (boards / p.product.boards.length / seconds) * 3600 : 0; },

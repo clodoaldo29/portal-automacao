@@ -22,7 +22,7 @@ import { KR20_R3100, type URModel } from '../../sim/robots/ur-kinematics';
 import { runSeq, type Pose, type Step } from '../../sim/sequencer';
 import { createOperator } from './operator';
 import {
-  BASE_CUT, BOX_PER_COL, DEFAULT_PARAMS, FACE_LEN, FACES, GRIP_D, HALF, HEAD_DZ, LAYOUT, MOTION, PEDESTAL, PRODUCTS, STATION_ORDER, STATION_START,
+  BASE_CUT, BOX_PER_COL, BOX_SLOTS, NOK_SLOTS, DEFAULT_PARAMS, FACE_LEN, FACES, GRIP_D, HALF, HEAD_DZ, LAYOUT, MOTION, PEDESTAL, PRODUCTS, STATION_ORDER, STATION_START,
   UPRIGHT_TOP, createCore, facePoint, isBox, slotPlace, stationPoint,
   type At, type Core, type Head, type Job, type Op, type RobotId, type RouterParams, type Station, type Unit,
 } from './logic';
@@ -50,6 +50,8 @@ export const setIkIters = (n: number) => { IK_ITERS = n; };
 
 export interface CellStats {
   t: number; robotT: number; waitT: number;
+  /** Operator accesses to the boxes (curtain interrupted), and how many times the gripper was in that zone then. */
+  accesses: number; zoneBreach: number;
   maxIkErr: number; minClear: number; minClearAt: string;
   /** Joint range used (deg). */
   qMin: number[]; qMax: number[];
@@ -334,6 +336,15 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
   const DRAW: Record<At, (i: number, k: Kit) => void> = { feed: drawFeed, ict: drawIct, router: drawRouter, nok: (i, k) => drawBox(i, k, 'nok'), box: (i, k) => drawBox(i, k, 'box') };
   kits.forEach((k, i) => { for (const a of STATION_ORDER) DRAW[a](i, k); });
 
+  /** Light curtain of each pair's boxes: interrupted while the operator reaches in (the robot keeps out of that zone). */
+  const curtainOn = [false, false, false];
+  const curtainLamp = [0, 1, 2].map(() => new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 1.1, roughness: 0.3 }));
+  const setCurtain = (i: number, on: boolean) => {
+    curtainOn[i] = on;
+    const c = on ? 0xef4444 : 0x22c55e;
+    curtainLamp[i].color.setHex(c); curtainLamp[i].emissive.setHex(c);
+  };
+
   // ---------- cage (NR-12): mesh panels between the robot and the operator's aisles, the door at the open south side ----------
   const cage = new THREE.Group();
   scene.add(cage);
@@ -412,6 +423,8 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
         const p = fp(f, s, C.box);
         cage.add(at(box(0.04, C.curtain[1] - C.curtain[0] + 0.1, 0.04, yel), p.x, (C.curtain[0] + C.curtain[1]) / 2, p.z));
         obstacles.push(obstacleBox('cortina de luz', p.x, (C.curtain[0] + C.curtain[1]) / 2, p.z, 0.04, C.curtain[1] - C.curtain[0] + 0.1, 0.04));
+        const q = fp(f, s, C.box + 0.045); // the curtain's status light, outside: green clear, red interrupted (steady)
+        cage.add(at(box(0.05, 0.05, 0.05, curtainLamp[f]), q.x, C.curtain[1] + 0.03, q.z));
       }
       const zs = (rEnd + FACE_LEN) / 2, zl = FACE_LEN - rEnd, zc = fp(f, zs, C.box + 0.45), zone = new THREE.Mesh(new THREE.PlaneGeometry(zl, 0.8), hatch);
       zone.rotation.set(-Math.PI / 2, 0, kits[f].th); zone.position.set(zc.x, 0.004, zc.z); zone.userData.noShadow = true; cage.add(zone);
@@ -686,7 +699,7 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
 
   // ---------- state, statistics ----------
   const newStats = (): CellStats => ({
-    t: 0, robotT: 0, waitT: 0, maxIkErr: 0, minClear: Infinity, minClearAt: '', qMin: Array(6).fill(Infinity), qMax: Array(6).fill(-Infinity),
+    t: 0, robotT: 0, waitT: 0, accesses: 0, zoneBreach: 0, maxIkErr: 0, minClear: Infinity, minClearAt: '', qMin: Array(6).fill(Infinity), qMax: Array(6).fill(-Infinity),
     mark: { boards: core.pairs.map(p => p.boards), ict: core.pairs.map(p => p.ict.runT), router: core.pairs.map(p => p.router.runT), nok: core.pairs.map(p => p.nok) },
   });
   let stats = newStats();
@@ -758,12 +771,38 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
   let screenAt = -1;
 
   // ---------- operator (outside the cage): magazines and box swaps; only the picture ----------
-  const operator = createOperator(scene);
+  /** The robot is in the boxes' zone of pair i: above one of its boxes, or on its way to put a board there. */
+  const robotInZone = (i: number) =>
+    at_?.key === `${i}:box` || at_?.key === `${i}:nok` ||
+    (!!curOp && isBox(curOp.st.at) && curOp.st.pair === i && !(hold && !hold.ready) && actor.seq.some(st => !st.ready));
+  const operator = createOperator(scene, {
+    canEnter: t => !robotInZone(t.pair),
+    enter: t => { setCurtain(t.pair, true); stats.accesses++; },
+    leave: t => setCurtain(t.pair, false),
+    swap: t => { if (t.kind !== 'mag') { core.swap(t.pair, t.kind); sync(); } },
+  });
+  let curOp: Op | null = null, hold: Step | null = null;
+  /** The box of this put is full: the robot waits for the operator's swap. */
+  const boxFull = (op: Op) => { const p = core.pairs[op.st.pair]; return op.st.at === 'box' ? p.boxFill >= BOX_SLOTS : p.nokFill >= NOK_SLOTS; };
   /** Panels per magazine (one per level, as drawn). */
   const MAG = 12;
-  const fed = [0, 0, 0], seen = { box: [0, 0, 0], nok: [0, 0, 0] };
+  const fed = [0, 0, 0];
   let maint = false;
   const ictTurn = [0, 0, 0];
+
+  /** With a curtain interrupted, the gripper's heads must stay out of that pair's boxes zone (up to the curtain). */
+  function checkZones() {
+    if (!curtainOn.some(Boolean)) return;
+    gripper.updateWorldMatrix(true, true);
+    for (const h of ['A', 'B'] as Head[]) {
+      const w = heads[h].g.localToWorld(new THREE.Vector3(0, -GRIP_D, 0));
+      curtainOn.forEach((on, f) => {
+        if (!on) return;
+        const F = FACES[f], dx = w.x - F.o[0], dz = w.z - F.o[1], sF = dx * F.t[0] + dz * F.t[1], dF = dx * F.n[0] + dz * F.n[1];
+        if (sF > STATION_START.box - 0.05 && sF < FACE_LEN + 0.05 && dF > -0.05 && dF < CAGE.box && w.y < CAGE.h) stats.zoneBreach++;
+      });
+    }
+  }
 
   // ---------- step ----------
   let checkT = 0;
@@ -779,7 +818,19 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
         if (nx.done) { job = null; continue; }
         op = nx.value;
       }
-      if (op) { actor.seq.length = 0; actor.seq.push(...stepsOf(op)); }
+      if (op) {
+        actor.seq.length = 0;
+        curOp = op; hold = null;
+        // into the boxes only with the curtain clear and the box not full (it waits where it is, out of the zone)
+        if (isBox(op.st.at)) {
+          const o = op, clear = () => !curtainOn[o.st.pair] && !boxFull(o);
+          // it waits out of the zone: if it is above that pair's boxes (the full box's last put), it goes back first
+          if (!clear() && (at_?.key === `${o.st.pair}:box` || at_?.key === `${o.st.pair}:nok`)) { actor.seq.push(...home()); at_ = null; }
+          hold = { until: clear };
+          actor.seq.push(hold);
+        }
+        actor.seq.push(...stepsOf(op));
+      }
       else if (!actor.seq.length && at_) { actor.seq.push(...home()); at_ = null; }
     }
     const busy = actor.seq.some(s => !s.ready);
@@ -830,12 +881,12 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
       const e = ictTurn[i] * ictTurn[i] * (3 - 2 * ictTurn[i]);
       ict.swivel.rotation.y = (sg > 0 ? 0 : Math.PI) + Math.PI * e;
       // box swaps for the operator
-      if (p.boxes > seen.box[i]) { seen.box[i] = p.boxes; operator.request({ kind: 'box', pair: i }); }
-      if (p.nokBoxes > seen.nok[i]) { seen.nok[i] = p.nokBoxes; operator.request({ kind: 'nok', pair: i }); }
+      if (p.boxFill >= BOX_SLOTS) operator.request({ kind: 'box', pair: i });
+      if (p.nokFill >= NOK_SLOTS) operator.request({ kind: 'nok', pair: i });
       rv.lamps[0].emissiveIntensity = R.trays.some(x => x.state === 'run') ? 1.4 : 0.05;
       rv.lamps[1].emissiveIntensity = p.product && R.trays.some(x => x.state === 'done') ? 1.4 : 0.05;
     });
-    if ((checkT += dt) >= 1 / 15) { checkT = 0; checkClearance(stats); }
+    if ((checkT += dt) >= 1 / 15) { checkT = 0; checkClearance(stats); checkZones(); }
     operator.update(dt);
     const now = performance.now();
     if (now - screenAt > 400) { screenAt = now; for (let i = 0; i < 3; i++) { drawIctScreen(i); drawRouterScreen(i); } }
@@ -850,7 +901,8 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
     actor.seq.length = 0; actor.pose = idle.slice();
     arm.ur!.q = q0.slice();
     trayIn.forEach(t => t.fill(0));
-    operator.reset(); fed.fill(0); seen.box.fill(0); seen.nok.fill(0);
+    operator.reset(); fed.fill(0); curOp = null; hold = null;
+    for (let i = 0; i < 3; i++) setCurtain(i, false);
     for (const h of ['A', 'B'] as Head[]) { heads[h].target = 0.115; heads[h].swivel = heads[h].swivelTo = 0; }
     stats = newStats();
     drawNext();
@@ -868,6 +920,8 @@ export function createRouterCell(scene: THREE.Scene, M: Materials, font: string,
     /** Maintenance: the ICT monitors and keyboards turned toward the inside of the cell. */
     setMaintenance(on: boolean) { maint = on; },
     get maintenance() { return maint; },
+    /** Light curtain of each pair's boxes interrupted (the operator reaches in). */
+    get curtains() { return curtainOn.slice(); },
     operator,
     /** Largest horizontal radius of the gripper's grip points right now (the reach the cycle uses). */
     toolRadius() { gripper.updateWorldMatrix(true, true); return Math.max(...(['A', 'B'] as Head[]).map(h => { const p = heads[h].g.localToWorld(new THREE.Vector3(0, -GRIP_D, 0)); return Math.hypot(p.x, p.z); })); },
