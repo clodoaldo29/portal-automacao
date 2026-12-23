@@ -27,3 +27,5 @@ table.sig td.ng { color: #f08a8a; font-weight: 700; }
 table.sig td.warn { color: #f0c060; font-weight: 700; }
 .dock button:disabled { opacity: .45; cursor: default; }
 #b-estop[aria-pressed="true"], #b-fire[aria-pressed="true"] { background: #c62828; color: #fff; }
+.params .models { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.params input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; }

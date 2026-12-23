@@ -34,9 +34,18 @@ test.describe('Honda LET · transportador aéreo', () => {
     await page.click('#tab-kpi');
     await expect(page.locator('#k-missed')).not.toHaveText('0');
     expect(await page.evaluate(() => (window as any).__let.sim.boxes.filter((b: { state: string }) => b.state === 'off').length)).toBe(2);
+    // only the Biz 125 on the line
     await page.click('#tab-par');
+    for (const k of ['cg160', 'bros160', 'pop110i']) await page.uncheck(`#p-m-${k}`);
+    await page.click('#p-apply');
+    await run(page, 30);
+    const shown = () => page.evaluate(() => [...new Set((window as any).__let.cell.motos.filter((m: { g: { visible: boolean } }) => m.g.visible).map((m: { kind: string }) => m.kind))].sort());
+    await expect.poll(shown).toEqual(['biz125']);
     await page.click('#p-reset');
     await expect(page.locator('#p-boxes')).toHaveValue('6');
+    await expect(page.locator('#p-m-cg160')).toBeChecked();
+    await run(page, 30);
+    await expect.poll(shown).toEqual(['bros160', 'biz125', 'cg160', 'pop110i'].sort());
     await page.click('#p-apply');
     await page.click('#tab-kpi');
     // events: cable still connected stops the line at the LS; emergency needs release and rearm

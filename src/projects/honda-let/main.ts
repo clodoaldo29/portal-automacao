@@ -15,7 +15,7 @@ import { FONT } from '../memory-flow/config';
 import { bar, num } from '../memory-flow/ui/format';
 import { createLetCell } from './cell';
 import { createCrew } from './crew';
-import { CYCLE, DEFAULT_PARAMS, LINE, OVAL, R_CURVE, X_END, Z_RETURN, cycleOf, endMargin, lineSpeed, ovalLength, perDay, processDistance, type LetParams } from './config';
+import { CYCLE, DEFAULT_PARAMS, LINE, MOTOS, OVAL, R_CURVE, X_END, Z_RETURN, cycleOf, endMargin, lineSpeed, ovalLength, perDay, processDistance, type LetParams, type MotoKind } from './config';
 import { LS_RELEASE, SWAP_TIME, S_HOME, S_LS, S_WARN, X_HOME, createLetSim, meanInterval, type Box, type LetSim } from './logic';
 
 const page = createPage({ stage: { shadowFrustum: { left: -11, right: 11, top: 8, bottom: -8, near: 1, far: 60 } }, font: FONT, labelScale: 0.9, labelNear: 1.4 });
@@ -38,6 +38,14 @@ const params: LetParams = { ...DEFAULT_PARAMS };
 if (!benchMin) {
   try { const s = JSON.parse(localStorage.getItem(PKEY) || 'null'); if (s && typeof s === 'object') Object.assign(params, s); } catch { /* defaults */ }
 }
+/** Models on the line (picture only: the logic is the same for every motorcycle), saved apart from the parameters. */
+const MKEY = 'honda-let.motos.v1';
+const ALL_MODELS: MotoKind[] = MOTOS.map(m => m.id);
+let models: MotoKind[] = [...ALL_MODELS];
+if (!benchMin) {
+  try { const s = JSON.parse(localStorage.getItem(MKEY) || 'null'); if (Array.isArray(s)) { const ok = ALL_MODELS.filter(k => s.includes(k)); if (ok.length) models = ok; } } catch { /* all */ }
+}
+cell.setModels(models);
 let sim!: LetSim;
 /** A fresh simulation with the parameters; two minutes run first so the page opens with the line already working. */
 function restart() {
@@ -52,6 +60,7 @@ function writeForm() {
   f('p-tact').value = String(params.tact); f('p-test').value = String(params.test); f('p-boxes').value = String(params.boxes);
   f('p-ret').value = String(Math.round(params.returnSpeed * 1000)); f('p-curve').value = String(Math.round(params.curveSpeed * 1000));
   f('p-lift').value = String(params.liftTime);
+  for (const k of ALL_MODELS) f(`p-m-${k}`).checked = models.includes(k);
 }
 writeForm();
 $<HTMLFormElement>('params').addEventListener('submit', e => {
@@ -63,12 +72,15 @@ $<HTMLFormElement>('params').addEventListener('submit', e => {
   params.returnSpeed = v('p-ret', d.returnSpeed * 1000, 100, 1500) / 1000;
   params.curveSpeed = v('p-curve', d.curveSpeed * 1000, 50, 1000) / 1000;
   params.liftTime = v('p-lift', d.liftTime, 0.5, 15);
+  const picked = ALL_MODELS.filter(k => f(`p-m-${k}`).checked);
+  models = picked.length ? picked : [...ALL_MODELS];
+  cell.setModels(models);
   writeForm();
-  try { localStorage.setItem(PKEY, JSON.stringify(params)); } catch { /* not saved */ }
+  try { localStorage.setItem(PKEY, JSON.stringify(params)); localStorage.setItem(MKEY, JSON.stringify(models)); } catch { /* not saved */ }
   restart();
-  $('p-status').textContent = 'Aplicado. Simulação reiniciada.';
+  $('p-status').textContent = picked.length ? 'Aplicado. Simulação reiniciada.' : 'Nenhum modelo marcado: voltam os quatro. Simulação reiniciada.';
 });
-$('p-reset').onclick = () => { Object.assign(params, DEFAULT_PARAMS); writeForm(); try { localStorage.removeItem(PKEY); } catch { /* ignore */ } restart(); $('p-status').textContent = 'Valores do MDE restaurados.'; };
+$('p-reset').onclick = () => { Object.assign(params, DEFAULT_PARAMS); models = [...ALL_MODELS]; cell.setModels(models); writeForm(); try { localStorage.removeItem(PKEY); localStorage.removeItem(MKEY); } catch { /* ignore */ } restart(); $('p-status').textContent = 'Valores do MDE restaurados.'; };
 
 // ---------- cycle calculation (depends on the parameters) ----------
 const n0 = (x: number) => num(x, 0), n1 = (x: number) => num(x, 1), n2 = (x: number) => num(x, 2);

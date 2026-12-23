@@ -7,7 +7,7 @@ import { ribbon, wall } from '../../sim/conveyor';
 import { at, box, canvasTex, cyl, cylA, glow, mk, shadowify, std } from '../../sim/kit';
 import type { Materials } from '../../sim/materials';
 import { Track, arc, line } from '../../sim/track';
-import { COLORS, LINE, MOTOS, OVAL, R_CURVE, X_END, Z_RETURN } from './config';
+import { COLORS, LINE, MOTOS, OVAL, R_CURVE, X_END, Z_RETURN, type MotoKind } from './config';
 import { createMotoFactory, type MotoView } from './motos';
 
 /** The oval as a track: s = 0 at the start of the advance straight (x = +X_END), running toward −X. */
@@ -304,19 +304,30 @@ export function createLetCell(scene: THREE.Scene, M: Materials, font: string) {
   const motos: MotoView[] = [];
   const motoRoot = new THREE.Group();
   scene.add(motoRoot);
-  const kinds = MOTOS.map(m => m.id);
-  /** Motorcycles on the line are drawn from a pool (more than fit on the conveyor, a multiple of the 4 models). */
-  const POOL = 12;
+  /** Each model has its own pool, larger than the number of motorcycles that fit on the conveyor (about 8). */
+  const POOL = 10;
   const makeMoto = createMotoFactory(font);
-  for (let i = 0; i < POOL; i++) { const m = makeMoto(kinds[i % kinds.length]); m.g.visible = false; motoRoot.add(m.g); motos.push(m); }
-  const moto = (n: number) => motos[((n % POOL) + POOL) % POOL];
-  /** Half length of each motorcycle with its jig along the line (x), measured once. */
-  const halfLen = motos.map(m => { const bb = new THREE.Box3().setFromObject(m.g); return Math.max(bb.max.x, -bb.min.x); });
+  const pools = new Map<MotoKind, { list: MotoView[]; half: number }>();
+  for (const { id } of MOTOS) {
+    const list = Array.from({ length: POOL }, () => { const m = makeMoto(id); m.g.visible = false; motoRoot.add(m.g); motos.push(m); return m; });
+    // half length of the motorcycle with its jig along the line (x), measured once
+    const bb = new THREE.Box3().setFromObject(list[0].g);
+    pools.set(id, { list, half: Math.max(bb.max.x, -bb.min.x) });
+  }
+  /** Models on the line, in the order they come; motorcycle n is model n mod the count. */
+  let models: MotoKind[] = MOTOS.map(m => m.id);
+  const setModels = (list: readonly MotoKind[]) => { models = list.length ? [...list] : MOTOS.map(m => m.id); hideMotos(); };
+  const mod = (a: number, b: number) => ((a % b) + b) % b;
+  function slot(n: number) {
+    const L = models.length, p = pools.get(models[mod(n, L)])!;
+    return { m: p.list[mod(Math.floor(n / L), POOL)], half: p.half };
+  }
+  const moto = (n: number) => slot(n).m;
   /** Motorcycle n (any integer) at x on the conveyor; shown only when it is all on the conveyor. */
   function setMoto(n: number, x: number) {
-    const i = ((n % POOL) + POOL) % POOL, m = motos[i];
+    const { m, half } = slot(n);
     m.g.position.set(x, LINE.top, 0);
-    m.g.visible = x + halfLen[i] <= LINE.x0 && x - halfLen[i] >= LINE.x1;
+    m.g.visible = x + half <= LINE.x0 && x - half >= LINE.x1;
   }
   const hideMotos = () => motos.forEach(m => (m.g.visible = false));
   /** Scroll the slats with the line (distance travelled in metres). */
@@ -355,6 +366,6 @@ export function createLetCell(scene: THREE.Scene, M: Materials, font: string) {
     b.root.rotation.y = 0;
     b.setLift(0);
   }
-  return { oval, boxes, setBox, setBoxOnCart, setMoto, hideMotos, POOL, setCable, setLinePos, operators, tower, sensor, setupX, panelX, panelZ, statics };
+  return { oval, boxes, setBox, setBoxOnCart, motos, setMoto, hideMotos, setModels, POOL, setCable, setLinePos, operators, tower, sensor, setupX, panelX, panelZ, statics };
 }
 export type LetCell = ReturnType<typeof createLetCell>;
